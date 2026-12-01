@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type UIEvent } from 'react';
-import { Archive, ArrowDown, ArrowUp, Bot, ChevronDown, ChevronRight, File, FileImage, FileText, Folder, FolderOpen, GitBranch, LoaderCircle, Search, X } from 'lucide-react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type UIEvent } from 'react';
+import { ArrowDown, ArrowUp, File, FileText, LoaderCircle, Search, X } from 'lucide-react';
 import { useAppBackend } from '../application/backend-context';
 import type { AppSettings, RepoDetail, RepoTreeEntry } from '../domain/types';
 import { detectPreviewKind } from '../features/files/file-preview-kind';
-import { createFileBrowserSession, isPathWithin, type DirectoryState, type FileState, type RenderedFile } from '../features/files/file-browser-session';
-import { fileIconKind, folderIconColor } from '../features/files/file-icon-kind';
+import { createFileBrowserSession, isPathWithin, type FileState, type RenderedFile } from '../features/files/file-browser-session';
+import { RepoFileTree } from './repo-file-tree';
 import { findFileMatches, type FileSearchMatch, type FileSearchOptions } from '../features/files/file-search';
 import { clampTreeWidth, treeResizerWidth, treeWidthDefault, treeWidthMax, treeWidthMin, treeWidthStep } from '../features/files/tree-width';
 import { resolveMarkdownLink } from '../features/files/markdown-links';
@@ -71,10 +71,19 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
   const [reading, setReading] = useState(session.readState);
   const { directories, fileState, renderedFile, renderNotice } = reading;
   const { loadDirectory, loadFile } = session;
-  const rememberPosition = (next: Partial<RepoFilePosition>) => {
+  const onPositionChangeRef = useRef(onPositionChange);
+  onPositionChangeRef.current = onPositionChange;
+  const readingActiveRef = useRef(active && windowActive);
+  readingActiveRef.current = active && windowActive;
+  const rememberPosition = useCallback((next: Partial<RepoFilePosition>) => {
     positionRef.current = { ...positionRef.current, ...next };
-    onPositionChange(positionRef.current);
-  };
+    onPositionChangeRef.current(positionRef.current);
+  }, []);
+  const handleMarkdownViewChange = useCallback((view: MarkdownView) => { setMarkdownView(view); rememberPosition({ markdownView: view }); }, [rememberPosition]);
+  const handleWrapLinesChange = useCallback((value: boolean) => { setWrapLines(value); rememberPosition({ wrapLines: value }); }, [rememberPosition]);
+  const getPreviewScrollTop = useCallback(() => positionRef.current.previewScrollTop, []);
+  const handlePreviewScrollTopChange = useCallback((value: number) => { if (readingActiveRef.current) rememberPosition({ previewScrollTop: value }); }, [rememberPosition]);
+  const handleAnchorHandled = useCallback(() => setAnchorTarget(null), []);
 
   const filesLayoutRef = useRef<HTMLDivElement | null>(null);
   const sidebarRef = useRef<HTMLDivElement | null>(null);
@@ -198,7 +207,7 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
   };
 
   // Flow: 打开 Markdown 内部链接时先展开目标的祖先目录，使文件树定位到同一文件。
-  const openLinkedFile = (path: string, fragment?: string) => {
+  const openLinkedFile = useCallback((path: string, fragment?: string) => {
     if (fragment) setAnchorTarget({ path, fragment, id: ++anchorSequence.current });
     if (path === selectedPath && fileState.status === 'loaded') return;
     const ancestors = path.split('/').slice(0, -1).reduce<string[]>(
@@ -215,7 +224,7 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
     setMarkdownView('preview');
     rememberPosition({ selectedPath: path, previewScrollTop: 0, markdownView: 'preview' });
     void loadFile(path, true);
-  };
+  }, [selectedPath, fileState.status, expandedPaths, loadDirectory, loadFile, rememberPosition]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -253,7 +262,7 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
 
   const contextValues = contextMenu ? treeEntryCopyValues(repo.path, contextMenu.entry) : null;
 
-  const handlePreviewClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+  const handlePreviewClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const anchor = (event.target as HTMLElement).closest('a');
     const href = anchor?.getAttribute('data-md-href');
     if (!href || !renderedFile) return;
@@ -262,7 +271,7 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
     const link = resolveMarkdownLink(renderedFile.path, href);
     if (link.kind === 'external') void backend.openExternalURL(link.url);
     else if (link.kind === 'repo-file') openLinkedFile(link.path, link.fragment);
-  };
+  }, [backend, renderedFile, openLinkedFile]);
 
   return (
     <div ref={filesLayoutRef} style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', background: C.appBg }}>
@@ -270,10 +279,10 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
         <div style={{ height: 34, padding: '0 12px', display: 'flex', alignItems: 'center', color: C.textWeak, fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', borderBottom: `1px solid ${C.border}` }}>
           资源管理器
         </div>
-        <div ref={treeRef} onScroll={event => { if (active && windowActive && !restoringTree.current) rememberPosition({ treeScrollTop: event.currentTarget.scrollTop }); }} style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '5px 0 10px' }}>
-          <TreeChildren
-            parentPath=""
-            depth={0}
+        <RepoFileTree
+            scrollRef={treeRef}
+            initialScrollTop={positionRef.current.treeScrollTop}
+            onScrollTopChange={treeScrollTop => { if (active && windowActive && !restoringTree.current) rememberPosition({ treeScrollTop }); }}
             directories={directories}
             expandedPaths={expandedPaths}
             selectedPath={selectedPath}
@@ -281,8 +290,7 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
             onSelectFile={entry => void selectFile(entry.path)}
             onRetryDirectory={path => void loadDirectory(path)}
             onContextMenu={handleTreeContextMenu}
-          />
-        </div>
+        />
         <div title={repo.path} style={{ padding: '7px 10px', borderTop: `1px solid ${C.border}`, color: C.textWeak, fontSize: 10, fontFamily: 'JetBrains Mono, monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {repo.path}
         </div>
@@ -328,13 +336,13 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
           renderedFile={renderedFile}
           notice={renderNotice}
           markdownView={markdownView}
-          onMarkdownViewChange={view => { setMarkdownView(view); rememberPosition({ markdownView: view }); }}
+          onMarkdownViewChange={handleMarkdownViewChange}
           wrapLines={wrapLines}
-          onWrapLinesChange={value => { setWrapLines(value); rememberPosition({ wrapLines: value }); }}
-          getScrollTop={() => positionRef.current.previewScrollTop}
-          onScrollTopChange={value => { if (active && windowActive) rememberPosition({ previewScrollTop: value }); }}
+          onWrapLinesChange={handleWrapLinesChange}
+          getScrollTop={getPreviewScrollTop}
+          onScrollTopChange={handlePreviewScrollTopChange}
           anchorTarget={anchorTarget}
-          onAnchorHandled={() => setAnchorTarget(null)}
+          onAnchorHandled={handleAnchorHandled}
           onPreviewClick={handlePreviewClick}
         />
       </div>
@@ -342,154 +350,7 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
   );
 }
 
-function TreeChildren({
-  parentPath,
-  depth,
-  directories,
-  expandedPaths,
-  selectedPath,
-  onToggleDirectory,
-  onSelectFile,
-  onRetryDirectory,
-  onContextMenu,
-}: {
-  parentPath: string;
-  depth: number;
-  directories: Record<string, DirectoryState>;
-  expandedPaths: ReadonlySet<string>;
-  selectedPath: string;
-  onToggleDirectory: (path: string) => void;
-  onSelectFile: (entry: RepoTreeEntry) => void;
-  onRetryDirectory: (path: string) => void;
-  onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>, entry: RepoTreeEntry) => void;
-}) {
-  const directory = directories[parentPath];
-  if (!directory) return null;
-  if (directory.status === 'loading' && directory.entries.length === 0) {
-    return <TreeHint depth={depth} icon={<LoaderCircle size={12} />} text="加载中…" />;
-  }
-  if (directory.status === 'error' && directory.entries.length === 0) {
-    return <TreeHint depth={depth} text={directory.message} action="重试" onClick={() => onRetryDirectory(parentPath)} error />;
-  }
-  if (directory.status === 'loaded' && directory.entries.length === 0) {
-    return <TreeHint depth={depth} text="空目录" />;
-  }
-
-  return (
-    <>
-      {directory.entries.map(entry => {
-        const expanded = entry.isDir && expandedPaths.has(entry.path);
-        return (
-          <div key={entry.path}>
-            <TreeRow
-              name={entry.name}
-              path={entry.path}
-              depth={depth}
-              directory={entry.isDir}
-              expanded={expanded}
-              selected={!entry.isDir && selectedPath === entry.path}
-              onClick={() => entry.isDir ? onToggleDirectory(entry.path) : onSelectFile(entry)}
-              onContextMenu={event => onContextMenu(event, entry)}
-            />
-            {expanded && (
-              <TreeChildren
-                parentPath={entry.path}
-                depth={depth + 1}
-                directories={directories}
-                expandedPaths={expandedPaths}
-                selectedPath={selectedPath}
-                onToggleDirectory={onToggleDirectory}
-                onSelectFile={onSelectFile}
-                onRetryDirectory={onRetryDirectory}
-                onContextMenu={onContextMenu}
-              />
-            )}
-          </div>
-        );
-      })}
-      {directory.status === 'error' && (
-        <TreeHint depth={depth} text={directory.message} action="重试" onClick={() => onRetryDirectory(parentPath)} error />
-      )}
-    </>
-  );
-}
-
-function TreeRow({
-  name,
-  path,
-  depth,
-  directory,
-  expanded,
-  selected,
-  onClick,
-  onContextMenu,
-}: {
-  name: string;
-  path: string;
-  depth: number;
-  directory: boolean;
-  expanded: boolean;
-  selected: boolean;
-  onClick: () => void;
-  onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-}) {
-  const icon = directory ? null : fileIconKind(name);
-  const iconColor = directory ? folderIconColor(name) : icon!.color;
-  return (
-    <button
-      type="button"
-      className="repo-file-tree-row"
-      data-selected={selected}
-      title={path || name}
-      onClick={onClick}
-      onContextMenu={onContextMenu}
-      style={{
-        width: '100%',
-        height: 25,
-        padding: `0 8px 0 ${8 + depth * 16}px`,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 5,
-        border: 'none',
-        background: selected ? C.selectedBg : 'transparent',
-        color: selected ? C.textPrimary : C.textSecondary,
-        cursor: 'pointer',
-        fontSize: 12,
-        textAlign: 'left',
-      }}
-    >
-      <span style={{ width: 14, height: 14, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: C.textWeak, flexShrink: 0 }}>
-        {directory ? (expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />) : null}
-      </span>
-      <span style={{ width: 17, height: 17, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: iconColor, flexShrink: 0 }}>
-        {directory ? (expanded ? <FolderOpen size={16} fill={iconColor} fillOpacity={0.3} /> : <Folder size={16} fill={iconColor} fillOpacity={0.3} />)
-          : icon?.kind === 'badge' ? <span style={{ width: 16, height: 16, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 2, background: icon.background, color: icon.color, fontSize: icon.label.length > 2 ? 8 : 9, fontWeight: 800, lineHeight: 1 }}>{icon.label}</span>
-            : icon?.kind === 'git' ? <GitBranch size={16} />
-              : icon?.kind === 'markdown' ? <FileText size={16} />
-                : icon?.kind === 'robot' ? <Bot size={16} />
-                  : icon?.kind === 'image' ? <FileImage size={16} />
-                  : icon?.kind === 'archive' ? <Archive size={16} /> : <File size={15} />}
-      </span>
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-    </button>
-  );
-}
-
-function TreeHint({ depth, text, icon, action, error, onClick }: { depth: number; text: string; icon?: ReactNode; action?: string; error?: boolean; onClick?: () => void }) {
-  return (
-    <div style={{ minHeight: 25, paddingLeft: 28 + depth * 16, paddingRight: 8, display: 'flex', alignItems: 'center', gap: 6, color: error ? C.conflict : C.textWeak, fontSize: 11 }}>
-      {icon}
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{text}</span>
-      {action && (
-        <button type="button" onClick={onClick} style={{ border: 'none', background: 'none', color: C.needPull, padding: 0, cursor: 'pointer', fontSize: 11 }}>
-          {action}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function FilePreview({
+const FilePreview = memo(function FilePreview({
   active,
   state,
   renderedFile,
@@ -750,7 +611,7 @@ function FilePreview({
       )}
     </>
   );
-}
+});
 
 const maxSimultaneousHighlights = 5000;
 

@@ -158,6 +158,42 @@ test('rapid reactivation waits for the previous request then schedules one fresh
   view.dispose();
 });
 
+test('incremental UTF-8 tail matches the previous encoder behavior across Unicode and reset boundaries', async () => {
+  const encoder = new TextEncoder(), decoder = new TextDecoder();
+  const chunks = [
+    { text: 'x'.repeat(TASK_LOG_BYTES - 4) + '\ud83d', reset: true },
+    { text: '\ude00', reset: false },
+    { text: '中😀\ud800\udc00\ud800z\udc00', reset: false },
+    { text: '中'.repeat(TASK_LOG_BYTES), reset: true },
+    { text: '😀'.repeat(TASK_LOG_BYTES), reset: false },
+    { text: 'x\ufeff' + 'a'.repeat(TASK_LOG_BYTES - 3), reset: true },
+    { text: 'suffix', reset: false },
+    { text: '', reset: true },
+  ];
+  let expected = '', truncated = false;
+  let displayed: TaskLogView = { text: '', truncated: false };
+  let result = chunks[0]!;
+  const reader = createTaskLogView({
+    read: async () => ({ ...result, cursor: 0, truncated: false }),
+    onView: next => { displayed = next; }, onError: () => {}, repeat: false,
+  });
+  for (const chunk of chunks) {
+    result = chunk;
+    expected = (chunk.reset ? '' : expected) + chunk.text;
+    const bytes = encoder.encode(expected);
+    const overflow = bytes.length > TASK_LOG_BYTES;
+    if (overflow) {
+      let start = bytes.length - TASK_LOG_BYTES;
+      while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) start++;
+      expected = decoder.decode(bytes.subarray(start));
+    }
+    truncated = overflow || (!chunk.reset && truncated);
+    await reader.refresh();
+    assert.deepEqual(displayed, { text: expected, truncated });
+  }
+  reader.dispose();
+});
+
 test('unchanged output does not rebuild the displayed log', async () => {
   let changes = 0;
   const view = createTaskLogView({
