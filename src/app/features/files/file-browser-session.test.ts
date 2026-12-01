@@ -106,6 +106,45 @@ test('revision checks avoid unchanged rendering, advance equal-content revisions
   assert.equal(f.counts().renders, 2);
 });
 
+test('refresh keeps the visible tree and preview while checking for external changes', async () => {
+  const f = fixture();
+  const entries: RepoTreeEntry[] = [{ path: 'a.ts', name: 'a.ts', isDir: false }];
+  f.options.backend.listRepoDirectory = async () => entries;
+  await Promise.all([f.session.loadDirectory(''), f.session.loadFile('a.ts', true)]);
+  const displayed = f.session.readState();
+  const counts = f.counts();
+  const directory = deferred<RepoTreeEntry[]>();
+  const revision = deferred<RepoFileContent | null>();
+  f.options.backend.listRepoDirectory = () => directory.promise;
+  f.options.backend.readRepoFile = async () => { assert.fail('refresh must check the retained revision instead of rereading the body'); };
+  f.options.backend.readRepoFileIfChanged = (_request, knownRevision) => {
+    assert.equal(knownRevision, 'v1');
+    return revision.promise;
+  };
+
+  const refresh = Promise.all([f.session.loadDirectory(''), f.session.loadFile('a.ts', false, true)]);
+  assert.equal(f.session.readState().directories['']?.entries, entries);
+  assert.equal(f.session.readState().fileState, displayed.fileState);
+  assert.equal(f.session.readState().renderedFile, displayed.renderedFile);
+  directory.resolve(entries);
+  revision.resolve(null);
+  await refresh;
+  assert.equal(f.session.readState().fileState, displayed.fileState);
+  assert.equal(f.session.readState().renderedFile, displayed.renderedFile);
+  assert.equal(f.counts().renders, counts.renders);
+
+  const changed = deferred<RepoFileContent | null>();
+  f.options.backend.readRepoFileIfChanged = () => changed.promise;
+  const update = f.session.loadFile('a.ts', false, true);
+  assert.equal(f.session.readState().fileState, displayed.fileState);
+  assert.equal(f.session.readState().renderedFile, displayed.renderedFile);
+  changed.resolve(file('a.ts', 'v2', 'updated externally'));
+  await update;
+  assert.deepEqual(f.session.readState().fileState, { status: 'loaded', file: file('a.ts', 'v2', 'updated externally') });
+  assert.equal(f.session.readState().renderedFile?.html, '<p>updated externally</p>');
+  assert.equal(f.counts().renders, counts.renders + 1);
+});
+
 test('large files skip the renderer and rendering failures preserve readable content with a distinct notice', async () => {
   const f = fixture();
   const large = { ...file('large.ts'), size: maxPreviewRenderBytes + 1 };

@@ -51,7 +51,7 @@ test('unchanged snapshot objects keep the same semantic diff revision', () => {
   assert.notEqual(fileDiffKey({ ...file, additions: file.additions + 1 }), fileDiffKey(file));
 });
 
-test('file diff loader refetches after resolution without retaining a cache', async () => {
+test('working file diff loader always validates again after resolution', async () => {
   let calls = 0;
   const load = createFileDiffLoader(async () => {
     calls += 1;
@@ -61,6 +61,57 @@ test('file diff loader refetches after resolution without retaining a cache', as
   await load.load(file);
   await load.load({ ...file });
   assert.equal(calls, 2);
+});
+
+test('immutable diffs reuse cached results while working diffs still validate fresh content', async () => {
+  let calls = 0;
+  const immutable = createFileDiffLoader(async () => { calls++; return diff; }, { immutable: true });
+  await immutable.load(file);
+  await immutable.load({ ...file });
+  assert.equal(calls, 1);
+  const working = createFileDiffLoader(async () => ({ ...diff, content: `+version ${++calls}` }));
+  const first = await working.load(file);
+  assert.equal(working.peek?.(file), first);
+  const next = await working.load(file);
+  assert.notEqual(next.content, first.content);
+  assert.equal(working.peek?.(file), next);
+});
+
+test('cached text is bounded, evicts the least recently used diff and is released on disposal', async () => {
+  const loader = createFileDiffLoader(async current => ({ ...diff, path: current.path, content: '1234' }), { immutable: true, maxCacheBytes: 16 });
+  const second = { ...file, path: 'second.ts' };
+  const third = { ...file, path: 'third.ts' };
+  await loader.load(file);
+  await loader.load(second);
+  loader.peek?.(file);
+  await loader.load(third);
+  assert.equal(loader.peek?.(second), undefined);
+  assert.ok(loader.peek?.(file));
+  loader.savePosition?.(file, { top: 120, left: 30, right: 40 });
+  assert.deepEqual(loader.readPosition?.(file), { top: 120, left: 30, right: 40 });
+  loader.dispose?.();
+  assert.equal(loader.peek?.(file), undefined);
+  assert.equal(loader.readPosition?.(file), undefined);
+});
+
+test('oversized diffs remain readable without retention and empty immutable diffs still reuse the result', async () => {
+  let calls = 0;
+  const large = createFileDiffLoader(async () => ({ ...diff, content: '123456789' }), { immutable: true, maxCacheBytes: 16 });
+  assert.equal((await large.load(file)).content, '123456789');
+  assert.equal(large.peek?.(file), undefined);
+  const empty = createFileDiffLoader(async () => { calls++; return { ...diff, content: '' }; }, { immutable: true });
+  await empty.load(file);
+  await empty.load(file);
+  assert.equal(calls, 1);
+});
+
+test('failed validation invalidates the cached body instead of presenting stale content as current', async () => {
+  let fail = false;
+  const loader = createFileDiffLoader(async () => { if (fail) throw new Error('file removed'); return diff; });
+  await loader.load(file);
+  fail = true;
+  await assert.rejects(loader.load(file), /file removed/);
+  assert.equal(loader.peek?.(file), undefined);
 });
 
 test('file diff loader retries after a failed request', async () => {
@@ -93,6 +144,7 @@ test('file diff loader releases pending references when disposed', async () => {
   assert.equal(calls, 2);
   resolvers[0]?.(diff);
   await first;
+  assert.equal(load.peek?.(file), undefined);
   const third = load.load(file);
   assert.equal(third, second);
   assert.equal(calls, 2);

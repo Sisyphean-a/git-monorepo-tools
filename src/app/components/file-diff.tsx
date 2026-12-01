@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from 'react';
 import { C } from '../theme';
 import type { FileChange } from '../domain/types';
-import { fileDiffKey, type FileDiffLoader } from '../features/diff/file-diff-loader';
+import { fileDiffKey, type DiffScrollPosition, type FileDiffLoader } from '../features/diff/file-diff-loader';
 import {
   calculateDiffViewport,
   DIFF_LINE_HEIGHT,
@@ -36,17 +36,18 @@ function diffLineStyle(line: string) {
   return { color: C.textSecondary, background: 'transparent' };
 }
 
-function useVirtualScrollTop() {
-  const [scrollTop, setScrollTop] = useState(0);
+function useVirtualScrollTop(position: DiffScrollPosition | undefined, onPositionChange: (position: DiffScrollPosition) => void) {
+  const [scrollTop, setScrollTop] = useState(position?.top ?? 0);
   const animationFrame = useRef<number | null>(null);
   const handleScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
     const nextScrollTop = event.currentTarget.scrollTop;
+    onPositionChange({ top: nextScrollTop, left: event.currentTarget.scrollLeft, right: 0 });
     if (animationFrame.current !== null) cancelAnimationFrame(animationFrame.current);
     animationFrame.current = requestAnimationFrame(() => {
       animationFrame.current = null;
       setScrollTop(nextScrollTop);
     });
-  }, []);
+  }, [onPositionChange]);
 
   useEffect(() => () => {
     if (animationFrame.current !== null) cancelAnimationFrame(animationFrame.current);
@@ -54,10 +55,17 @@ function useVirtualScrollTop() {
   return { scrollTop, handleScroll };
 }
 
-function DiffContent({ content }: { content: string }) {
+function DiffContent({ content, position, onPositionChange }: { content: string; position: DiffScrollPosition | undefined; onPositionChange: (position: DiffScrollPosition) => void }) {
+  const body = useRef<HTMLDivElement>(null);
+  const initialPosition = useRef(position);
+  useLayoutEffect(() => {
+    if (!body.current) return;
+    body.current.scrollTop = initialPosition.current?.top ?? 0;
+    body.current.scrollLeft = initialPosition.current?.left ?? 0;
+  }, []);
   const lineStarts = useMemo(() => indexDiffLines(content), [content]);
   const width = useMemo(() => measureDiffWidth(content, lineStarts), [content, lineStarts]);
-  const { scrollTop, handleScroll } = useVirtualScrollTop();
+  const { scrollTop, handleScroll } = useVirtualScrollTop(position, onPositionChange);
   const viewport = calculateDiffViewport({ lineCount: lineStarts.length, scrollTop });
 
   if (!content) {
@@ -70,6 +78,7 @@ function DiffContent({ content }: { content: string }) {
 
   return (
     <div
+      ref={body}
       role="region"
       aria-label="代码差异"
       onScroll={handleScroll}
@@ -90,17 +99,24 @@ function DiffContent({ content }: { content: string }) {
 
 export function FileDiffPanel({ file, loader }: FileDiffPanelProps) {
   const revision = fileDiffKey(file);
-  const [state, setState] = useState<DiffState>({ status: 'loading' });
+  const [state, setState] = useState<DiffState>(() => {
+    const cached = loader.peek?.(file);
+    return cached ? { status: 'ready', content: cached.content } : { status: 'loading' };
+  });
+  const [refreshing, setRefreshing] = useState(false);
+  const savePosition = useCallback((position: DiffScrollPosition) => loader.savePosition?.(file, position), [loader, revision]);
 
   useEffect(() => {
     let active = true;
-    setState({ status: 'loading' });
+    const cached = loader.peek?.(file);
+    setState(cached ? { status: 'ready', content: cached.content } : { status: 'loading' });
+    setRefreshing(Boolean(cached));
     void loader.load(file).then(
       diff => {
-        if (active) setState({ status: 'ready', content: diff.content });
+        if (active) { setState({ status: 'ready', content: diff.content }); setRefreshing(false); }
       },
       error => {
-        if (active) setState({ status: 'error', message: readErrorMessage(error) });
+        if (active) { setState({ status: 'error', message: readErrorMessage(error) }); setRefreshing(false); }
       },
     );
     return () => {
@@ -112,7 +128,8 @@ export function FileDiffPanel({ file, loader }: FileDiffPanelProps) {
     <div style={{ margin: '0 10px 8px', border: `1px solid ${C.border}`, borderRadius: 6, background: C.appBg, overflow: 'hidden' }}>
       {state.status === 'loading' && <div style={{ padding: 14, color: C.textWeak, fontSize: 11 }}>正在读取代码差异…</div>}
       {state.status === 'error' && <div style={{ padding: 14, color: C.deleted, fontSize: 11 }}>{state.message}</div>}
-      {state.status === 'ready' && <DiffContent content={state.content} />}
+      {refreshing && <div role="status" style={{ padding: '4px 14px', color: C.textWeak, fontSize: 10 }}>正在更新差异…</div>}
+      {state.status === 'ready' && <DiffContent key={revision} content={state.content} position={loader.readPosition?.(file)} onPositionChange={savePosition} />}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, ListTodo, Play, Plus, Square, X } from 'lucide-react';
 import { useAppBackend } from '../application/backend-context';
 import { useWindowActivity } from '../application/use-window-activity';
@@ -199,16 +199,15 @@ function TaskLog({ state }: { state: BackgroundTaskState }) {
   const [error, setError] = useState<string | null>(null);
   const scroll = useRef<HTMLPreElement>(null);
   const follow = useRef(true);
+  const reader = useMemo(() => createTaskLogView({
+    read: cursor => backend.readBackgroundTaskLog(state.repoId, state.taskId, state.runId, cursor),
+    onView: setView, onError: setError, repeat: false,
+  }), [backend, state.repoId, state.taskId, state.runId]);
   useEffect(() => {
-    if (!windowActive) return;
-    setView({ text: '', truncated: false });
-    const reader = createTaskLogView({
-      read: cursor => backend.readBackgroundTaskLog(state.repoId, state.taskId, state.runId, cursor),
-      onView: setView, onError: setError, repeat: taskActive(state),
-    });
-    void reader.refresh();
-    return () => reader.dispose();
-  }, [backend, windowActive, state.repoId, state.taskId, state.runId, state.status]);
+    if (windowActive) void reader.resume(taskActive(state));
+    else reader.pause();
+    return () => reader.pause();
+  }, [reader, windowActive, state.status]);
   useEffect(() => { if (follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [view.text]);
   return <>
     {view.truncated && <div role="status" style={{ padding: '6px 14px', color: C.modified, fontSize: 11 }}>较早日志已丢弃，仅显示最近输出。</div>}

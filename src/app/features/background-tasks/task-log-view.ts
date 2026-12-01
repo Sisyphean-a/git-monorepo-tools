@@ -29,17 +29,19 @@ export function createTaskLogView(options: {
   cancel?: typeof clearTimeout;
 }) {
   const schedule = options.schedule ?? setTimeout, cancel = options.cancel ?? clearTimeout;
-  let disposed = false, pending = false, cursor = -1;
+  let disposed = false, paused = false, pending = false, cursor = -1;
+  let generation = 0, repeat = options.repeat;
   let view: TaskLogView = { text: '', truncated: false };
   let timer: ReturnType<typeof setTimeout> | null = null;
   const refresh = async () => {
-    if (disposed || pending) return;
+    if (disposed || paused || pending) return;
     if (timer !== null) cancel(timer);
     timer = null;
     pending = true;
+    const requestGeneration = generation;
     try {
       const result = await options.read(cursor);
-      if (disposed) return;
+      if (disposed || paused || requestGeneration !== generation) return;
       options.onError(null);
       if (result.text || result.reset || cursor === -1) {
         const tail = takeTail((result.reset ? '' : view.text) + result.text);
@@ -48,17 +50,31 @@ export function createTaskLogView(options: {
       }
       cursor = result.cursor;
     } catch (error) {
-      if (!disposed) options.onError(taskErrorText(error));
+      if (!disposed && !paused && requestGeneration === generation) options.onError(taskErrorText(error));
     } finally {
       pending = false;
-      if (!disposed && options.repeat) timer = schedule(() => void refresh(), 250);
+      if (!disposed && !paused && (repeat || requestGeneration !== generation)) {
+        timer = schedule(() => void refresh(), requestGeneration === generation ? 250 : 0);
+      }
     }
+  };
+  const pause = () => {
+    paused = true;
+    generation++;
+    if (timer !== null) cancel(timer);
+    timer = null;
   };
   return {
     refresh,
+    pause,
+    resume(nextRepeat: boolean) {
+      paused = false;
+      repeat = nextRepeat;
+      return refresh();
+    },
     dispose() {
+      pause();
       disposed = true;
-      if (timer !== null) cancel(timer);
       view = { text: '', truncated: false };
     },
   };

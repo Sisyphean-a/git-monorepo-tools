@@ -63,6 +63,7 @@ export function RepoDockerTab({ repoId, repoPath, windowActive }: { repoId: stri
 
   useEffect(() => {
     if (windowActive) void refresh();
+    else setConfirm(undefined);
     return () => { inspection.current++; };
   }, [refresh, windowActive]);
 
@@ -126,7 +127,7 @@ export function RepoDockerTab({ repoId, repoPath, windowActive }: { repoId: stri
         if (/^(127\.0\.0\.1|\[::1\]):\d{1,5}$/.test(port)) backend.openExternalURL(`http://${port}`);
       }}
       toggleOutput={() => setPane(current => current?.kind === 'operation' ? undefined : { kind: 'operation' })}>
-      {logService && <DockerLogPane key={logService} repoId={repoId} repoPath={repoPath} service={logService} close={() => setPane(undefined)} />}
+      {logService && <DockerLogPane key={logService} repoId={repoId} repoPath={repoPath} service={logService} active={windowActive} close={() => setPane(undefined)} />}
       {confirm && <DockerConfirm request={confirm} close={() => setConfirm(undefined)} submit={() => void submit(confirm)} />}
     </RepoDockerView>
   );
@@ -274,13 +275,14 @@ function OutputText({ text, truncated, empty }: DockerOutput & { empty: string }
   return <>{truncated && <p>仅保留最近输出。</p>}{text ? <pre tabIndex={0}>{text}</pre> : empty ? <p>{empty}</p> : null}</>;
 }
 
-function DockerLogPane({ repoId, repoPath, service, close }: { repoId: string; repoPath: string; service: string; close: () => void }) {
+function DockerLogPane({ repoId, repoPath, service, active, close }: { repoId: string; repoPath: string; service: string; active: boolean; close: () => void }) {
   const backend = useAppBackend();
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<DockerOutput>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   useEffect(() => {
+    if (!active) return;
     let live = true;
     setLoading(true);
     setError('');
@@ -288,7 +290,7 @@ function DockerLogPane({ repoId, repoPath, service, close }: { repoId: string; r
       if (live) setError(readErrorMessage(failure));
     }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [backend, repoId, repoPath, service, revision]);
+  }, [backend, repoId, repoPath, service, revision, active]);
   return (
     <section className="docker-output" aria-label={`容器日志 ${service}`} aria-busy={loading}>
       <div className="docker-log-heading"><h2 className="docker-ellipsis" title={service}>容器日志 · {service}</h2><button type="button" disabled={loading} title={loading ? '正在读取日志' : undefined} onClick={() => setRevision(value => value + 1)}>刷新日志</button><button type="button" onClick={close}>收起日志</button></div>

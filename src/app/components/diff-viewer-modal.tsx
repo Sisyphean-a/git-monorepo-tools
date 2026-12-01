@@ -5,8 +5,8 @@ import { C } from '../theme';
 import { INSPECTOR_BACKDROP_STYLE, INSPECTOR_DIALOG_STYLE } from './common';
 import type { AppSettings, CommitDetail, DiffViewerRequest, FileChange, RepoDetail } from '../domain/types';
 import { buildDiffRowOffsets, calculateVariableDiffViewport, DIFF_LINE_HEIGHT } from '../features/diff/diff-viewport';
-import { chooseDefaultWorkingDiffMode, filterWorkingDiffFiles, type WorkingDiffMode } from '../features/diff/diff-viewer-state';
-import { createFileDiffLoader, type FileDiffLoader } from '../features/diff/file-diff-loader';
+import { chooseDefaultWorkingDiffMode, filterWorkingDiffFiles, restoreDiffReadingPosition, type DiffReadingPosition, type WorkingDiffMode } from '../features/diff/diff-viewer-state';
+import { createFileDiffLoader, fileDiffKey, type DiffScrollPosition, type FileDiffLoader } from '../features/diff/file-diff-loader';
 import { countWrappedLineRows, parseSideBySideDisplayRows, type SideBySideCell, type SideBySideDisplayRow, type SideBySideRow } from '../features/diff/side-by-side';
 
 interface DiffViewerModalProps {
@@ -38,47 +38,44 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const positions = useRef(new Map<string, DiffReadingPosition>());
+  const workingModes = useRef(new Map<string, WorkingDiffMode>());
+  const scrollPositions = useRef(new Map<string, DiffScrollPosition>());
+  const listScrollTop = useRef(0);
+  const loadedSourceKey = useRef('');
+  const retainedLoader = useRef<{ key: string; settings: AppSettings; backend: typeof backend; loader: FileDiffLoader }>();
 
   useEffect(() => {
-    if (!open || !request) {
-      setWorkingFiles([]);
-      setCommitDetail(null);
-      setWorkingMode('unstaged');
-      setSelectedFileId(null);
-      setReviewedIds(new Set());
-      setSearch('');
-      setLoading(false);
-      setLoadError(null);
-      return;
-    }
+    if (!open || !request) return;
 
     let active = true;
+    const previousSourceKey = loadedSourceKey.current;
+    loadedSourceKey.current = '';
     const currentRequest = request;
     const initialWorkingFiles = currentRequest.kind === 'working'
       ? (repo?.files ?? []).filter(file => !file.untracked)
       : [];
+    const restore = (nextFiles: FileChange[]) => {
+      const savedMode = workingModes.current.get(requestKey);
+      const mode = currentRequest.kind === 'working' && savedMode && filterWorkingDiffFiles(nextFiles, savedMode).length > 0
+        ? savedMode : chooseDefaultWorkingDiffMode(nextFiles);
+      const restored = restoreDiffReadingPosition(positions.current.get(`${requestKey}:${mode}`), currentRequest.kind === 'working' ? filterWorkingDiffFiles(nextFiles, mode) : nextFiles);
+      setWorkingMode(mode);
+      setSelectedFileId(restored.selectedFileId);
+      setReviewedIds(restored.reviewedIds);
+      setSearch(restored.search);
+      listScrollTop.current = restored.listScrollTop;
+    };
     setWorkingFiles(initialWorkingFiles);
-    setCommitDetail(currentRequest.kind === 'commit' ? currentRequest.commitDetail ?? null : null);
-    setWorkingMode(currentRequest.kind === 'working' ? chooseDefaultWorkingDiffMode(initialWorkingFiles) : 'unstaged');
-    setSelectedFileId(null);
-    setReviewedIds(new Set());
-    setSearch('');
+    setCommitDetail(current => currentRequest.kind === 'commit'
+      ? currentRequest.commitDetail ?? (previousSourceKey === requestKey ? current : null) : null);
     setLoading(true);
     setLoadError(null);
 
     if (!repo) {
       setLoading(false);
       setLoadError('当前仓库不可用');
-      return () => {
-        active = false;
-      };
-    }
-
-    if (currentRequest.kind === 'commit' && currentRequest.commitDetail) {
-      setLoading(false);
-      return () => {
-        active = false;
-      };
+      return () => { active = false; };
     }
 
     const load = currentRequest.kind === 'working'
@@ -86,15 +83,19 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
         repoId: currentRequest.repoId,
         settings,
         target: { path: repoPath, category: repoCategory },
-      }).then(files => {
+      }).then(nextFiles => {
         if (!active) return;
-        setWorkingFiles(files);
-        setWorkingMode(chooseDefaultWorkingDiffMode(files));
+        setWorkingFiles(nextFiles);
+        restore(nextFiles);
+        loadedSourceKey.current = requestKey;
       })
-      : backend.fetchCommitDetail({ repoId: currentRequest.repoId, hash: currentRequest.commitHash, settings })
+      : Promise.resolve(currentRequest.commitDetail ?? backend.fetchCommitDetail({ repoId: currentRequest.repoId, hash: currentRequest.commitHash, settings }))
         .then(detail => {
           if (!active) return;
           setCommitDetail(detail);
+          const nextFiles = detail.changedFiles?.length ? detail.changedFiles : detail.filesChanged.map(path => ({ id: `${path}::commit`, status: 'M' as const, path, additions: 0, deletions: 0, size: '', staged: false }));
+          restore(nextFiles);
+          loadedSourceKey.current = requestKey;
         });
 
     void load.catch(error => {
@@ -103,9 +104,7 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
       if (active) setLoading(false);
     });
 
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [backend, open, requestKey, repoAvailable, repoCategory, repoPath, settings]);
 
   useEffect(() => {
@@ -151,8 +150,15 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
   }, [files, normalizedFilePaths, search]);
 
   useEffect(() => {
+    if (!open || loading || loadedSourceKey.current !== requestKey) return;
     setSelectedFileId(current => files.some(file => file.id === current) ? current : files[0]?.id ?? null);
-  }, [files]);
+  }, [files, open, loading, requestKey]);
+
+  useEffect(() => {
+    if (!open || loading || loadError || loadedSourceKey.current !== requestKey) return;
+    positions.current.set(`${requestKey}:${workingMode}`, { selectedFileId, search, reviewedIds, versions: new Map(files.map(file => [file.id, fileDiffKey(file)])), listScrollTop: listScrollTop.current });
+    workingModes.current.set(requestKey, workingMode);
+  }, [open, loading, loadError, requestKey, workingMode, selectedFileId, search, reviewedIds, files]);
 
   const selectedFile = useMemo(() => {
     if (loading || loadError) return null;
@@ -162,7 +168,11 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
   const diffLoader = useMemo<FileDiffLoader | null>(() => {
     if (!request || !repoAvailable) return null;
     const currentRequest = request;
-    return createFileDiffLoader(file => backend.fetchFileDiff({
+    const key = `${requestKey}:${workingMode}:${repoPath}:${repoCategory}:${commitParentHash ?? ''}`;
+    const retained = retainedLoader.current;
+    if (retained?.key === key && retained.settings === settings && retained.backend === backend) return retained.loader;
+    retained?.loader.dispose?.();
+    const loader = createFileDiffLoader(file => backend.fetchFileDiff({
       repoId: currentRequest.repoId,
       filePath: file.path,
       previousPath: file.previousPath,
@@ -173,8 +183,11 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
       parentHash: currentRequest.kind === 'commit' ? commitParentHash : undefined,
       settings,
       target: { path: repoPath, category: repoCategory },
-    }));
+    }), { immutable: currentRequest.kind === 'commit' });
+    retainedLoader.current = { key, settings, backend, loader };
+    return loader;
   }, [backend, commitParentHash, repoAvailable, repoCategory, repoPath, requestKey, settings, workingMode]);
+  useEffect(() => () => retainedLoader.current?.loader.dispose?.(), []);
 
   const workingCounts = useMemo(() => {
     let staged = 0;
@@ -210,9 +223,12 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
 
   const changeWorkingMode = (nextMode: WorkingDiffMode) => {
     if (!isWorking || nextMode === workingMode) return;
+    const restored = restoreDiffReadingPosition(positions.current.get(`${requestKey}:${nextMode}`), filterWorkingDiffFiles(workingFiles, nextMode));
     setWorkingMode(nextMode);
-    setSelectedFileId(null);
-    setReviewedIds(new Set());
+    setSelectedFileId(restored.selectedFileId);
+    setReviewedIds(restored.reviewedIds);
+    setSearch(restored.search);
+    listScrollTop.current = restored.listScrollTop;
   };
 
   return (
@@ -274,6 +290,13 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
               {!loading && loadError && <div style={{ padding: 18, color: C.deleted, fontSize: 11, lineHeight: 1.5 }}>{loadError}</div>}
               {!loadError && (
                 <DiffFileList
+                  key={`${requestKey}:${workingMode}`}
+                  initialScrollTop={listScrollTop.current}
+                  onScrollTopChange={top => {
+                    listScrollTop.current = top;
+                    const saved = positions.current.get(`${requestKey}:${workingMode}`);
+                    if (saved) saved.listScrollTop = top;
+                  }}
                   files={visibleFiles}
                   loading={loading}
                   emptyMessage={files.length === 0 ? '当前来源没有可显示的变更' : '没有匹配的文件'}
@@ -304,7 +327,11 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
             </div>
             <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
               {selectedFile && diffLoader ? (
-                <SideBySideDiff key={`${requestKey}:${workingMode}:${selectedFile.id}`} file={selectedFile} loader={diffLoader} />
+                <SideBySideDiff key={`${requestKey}:${workingMode}:${selectedFile.id}`} file={selectedFile} loader={diffLoader}
+                  position={scrollPositions.current.get(`${requestKey}:${workingMode}:${selectedFile.id}`)}
+                  onPositionChange={position => { scrollPositions.current.set(`${requestKey}:${workingMode}:${selectedFile.id}`, position); }}
+                  onContentChanged={() => setReviewedIds(current => { const next = new Set(current); next.delete(selectedFile.id); return next; })}
+                />
               ) : (
                 <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.textWeak, fontSize: 11 }}>
                   {loadError ? '无法加载差异' : '选择一个文件开始查看'}
@@ -343,29 +370,33 @@ function SourceButton({ active, disabled, onClick, children }: { active: boolean
 const DIFF_FILE_ROW_HEIGHT = 36;
 const DIFF_FILE_OVERSCAN = 8;
 
-export function DiffFileList({ files, loading, emptyMessage, selectedFileId, reviewedIds, onSelect, onToggleReviewed }: {
+export function DiffFileList({ files, loading, emptyMessage, selectedFileId, reviewedIds, initialScrollTop = 0, onScrollTopChange, onSelect, onToggleReviewed }: {
   files: FileChange[];
   loading: boolean;
   emptyMessage: string;
   selectedFileId: string | null;
   reviewedIds: Set<string>;
+  initialScrollTop?: number;
+  onScrollTopChange?: (top: number) => void;
   onSelect: (fileId: string) => void;
   onToggleReviewed: (fileId: string) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollFrame = useRef<number | null>(null);
-  const pendingScrollTop = useRef(0);
-  const currentScrollTop = useRef(0);
-  const [scrollTop, setScrollTop] = useState(0);
+  const pendingScrollTop = useRef(initialScrollTop);
+  const currentScrollTop = useRef(initialScrollTop);
+  const [scrollTop, setScrollTop] = useState(initialScrollTop);
+  const onScrollTopChangeRef = useRef(onScrollTopChange);
+  onScrollTopChangeRef.current = onScrollTopChange;
   const [viewportHeight, setViewportHeight] = useState(360);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current);
     scrollFrame.current = null;
-    pendingScrollTop.current = 0;
-    currentScrollTop.current = 0;
-    setScrollTop(0);
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    pendingScrollTop.current = initialScrollTop;
+    currentScrollTop.current = initialScrollTop;
+    setScrollTop(initialScrollTop);
+    if (scrollRef.current) scrollRef.current.scrollTop = initialScrollTop;
   }, [files]);
 
   useEffect(() => {
@@ -398,7 +429,7 @@ export function DiffFileList({ files, loading, emptyMessage, selectedFileId, rev
 
   // Rule: 滚动容器常驻。视口高度只在挂载时测量一次，空列表提前返回会让测量拿到空节点，虚拟窗口永久停留在初始高度。
   return (
-    <div ref={scrollRef} onScroll={handleScroll} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '4px 0' }}>
+    <div ref={scrollRef} onScroll={event => { onScrollTopChangeRef.current?.(event.currentTarget.scrollTop); handleScroll(event); }} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '4px 0' }}>
       {files.length === 0 ? (
         <div style={{ padding: 24, color: C.textWeak, fontSize: 11, textAlign: 'center' }}>{loading ? ' ' : emptyMessage}</div>
       ) : (
@@ -492,14 +523,30 @@ function measureDiffCharacterWidth() {
   return context.measureText('0').width || DIFF_DEFAULT_CHARACTER_WIDTH;
 }
 
-const SideBySideDiff = memo(function SideBySideDiff({ file, loader }: { file: FileChange; loader: FileDiffLoader }) {
+const SideBySideDiff = memo(function SideBySideDiff({ file, loader, position, onPositionChange, onContentChanged }: {
+  file: FileChange;
+  loader: FileDiffLoader;
+  position?: DiffScrollPosition;
+  onPositionChange: (position: DiffScrollPosition) => void;
+  onContentChanged: () => void;
+}) {
   const leftScrollRef = useRef<HTMLDivElement>(null);
   const rightScrollRef = useRef<HTMLDivElement>(null);
   const scrollFrame = useRef<number | null>(null);
-  const pendingScrollTop = useRef(0);
-  const currentScrollTop = useRef(0);
-  const [state, setState] = useState<DiffLoadState>({ status: 'loading' });
-  const [scrollTop, setScrollTop] = useState(0);
+  const positionRef = useRef(position ?? { top: 0, left: 0, right: 0 });
+  const onPositionChangeRef = useRef(onPositionChange);
+  const onContentChangedRef = useRef(onContentChanged);
+  onPositionChangeRef.current = onPositionChange;
+  onContentChangedRef.current = onContentChanged;
+  const pendingScrollTop = useRef(positionRef.current.top);
+  const currentScrollTop = useRef(positionRef.current.top);
+  const [state, setState] = useState<DiffLoadState>(() => {
+    const cached = loader.peek?.(file);
+    return cached ? { status: 'ready', rows: parseSideBySideDisplayRows(cached.content) } : { status: 'loading' };
+  });
+  const [refreshing, setRefreshing] = useState(false);
+  const revision = fileDiffKey(file);
+  const [scrollTop, setScrollTop] = useState(positionRef.current.top);
   const [viewportHeight, setViewportHeight] = useState(560);
   const [wrapColumns, setWrapColumns] = useState({ left: 0, right: 0 });
   const [measuredRowHeights, setMeasuredRowHeights] = useState<Map<number, number>>(() => new Map());
@@ -555,26 +602,26 @@ const SideBySideDiff = memo(function SideBySideDiff({ file, loader }: { file: Fi
   useEffect(() => {
     let active = true;
     clearMeasuredRowHeights();
-    setState({ status: 'loading' });
-    setScrollTop(0);
-    currentScrollTop.current = 0;
-    pendingScrollTop.current = 0;
-    if (leftScrollRef.current) leftScrollRef.current.scrollTop = 0;
-    if (rightScrollRef.current) rightScrollRef.current.scrollTop = 0;
+    const cached = loader.peek?.(file);
+    if (!cached) setState({ status: 'loading' });
+    setRefreshing(Boolean(cached));
     void loader.load(file).then(
       diff => {
-        if (active) setState({ status: 'ready', rows: parseSideBySideDisplayRows(diff.content) });
+        if (!active) return;
+        if (cached && cached.content !== diff.content) onContentChangedRef.current();
+        setState(current => cached && cached.content === diff.content && current.status === 'ready'
+          ? current : { status: 'ready', rows: parseSideBySideDisplayRows(diff.content) });
+        setRefreshing(false);
       },
       error => {
-        if (active) setState({ status: 'error', message: error instanceof Error ? error.message : '差异加载失败' });
+        if (active) { setState({ status: 'error', message: error instanceof Error ? error.message : '差异加载失败' }); setRefreshing(false); }
       },
     );
     return () => {
       active = false;
-      loader.dispose?.();
       if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current);
     };
-  }, [clearMeasuredRowHeights, file, loader]);
+  }, [clearMeasuredRowHeights, revision, loader]);
 
   useLayoutEffect(() => {
     if (state.status !== 'ready') return;
@@ -602,6 +649,8 @@ const SideBySideDiff = memo(function SideBySideDiff({ file, loader }: { file: Fi
 
   const handleScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
     const nextScrollTop = event.currentTarget.scrollTop;
+    positionRef.current = { top: nextScrollTop, left: leftScrollRef.current?.scrollLeft ?? 0, right: rightScrollRef.current?.scrollLeft ?? 0 };
+    onPositionChangeRef.current(positionRef.current);
     if (nextScrollTop === pendingScrollTop.current && scrollFrame.current !== null) return;
     if (nextScrollTop === currentScrollTop.current && scrollFrame.current === null) return;
     pendingScrollTop.current = nextScrollTop;
@@ -646,6 +695,14 @@ const SideBySideDiff = memo(function SideBySideDiff({ file, loader }: { file: Fi
   }, [estimatedRowHeights, measuredRowHeights]);
   const rowOffsets = useMemo(() => buildDiffRowOffsets(rowHeights), [rowHeights]);
   const viewport = calculateVariableDiffViewport({ rowOffsets, scrollTop, viewportHeight });
+  useLayoutEffect(() => {
+    if (state.status !== 'ready' || wrapColumns.left <= 0 || wrapColumns.right <= 0) return;
+    const left = leftScrollRef.current, right = rightScrollRef.current;
+    if (!left || !right) return;
+    left.scrollTop = right.scrollTop = positionRef.current.top;
+    left.scrollLeft = positionRef.current.left;
+    right.scrollLeft = positionRef.current.right;
+  }, [state.status, rowOffsets, wrapColumns.left, wrapColumns.right]);
 
   return (
     <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -653,6 +710,7 @@ const SideBySideDiff = memo(function SideBySideDiff({ file, loader }: { file: Fi
         <div style={{ paddingLeft: 12, borderRight: `1px solid ${C.border}` }}>旧版本 / 左侧</div>
         <div style={{ paddingLeft: 12 }}>新版本 / 右侧</div>
       </div>
+      {refreshing && <div role="status" style={{ padding: '4px 12px', color: C.textWeak, fontSize: 10 }}>正在更新差异…</div>}
       {state.status === 'loading' && <div style={{ flex: 1, padding: 18, color: C.textWeak, fontSize: 11 }}>正在读取代码差异…</div>}
       {state.status === 'error' && <div style={{ flex: 1, padding: 18, color: C.deleted, fontSize: 11 }}>{state.message}</div>}
       {state.status === 'ready' && (

@@ -146,20 +146,13 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
   }, [loadDirectory, loadFile]);
 
   useEffect(() => {
-    if (!active) {
-      // Effect: 离开文件页才释放阅读数据，并禁止旧请求回填。
-      session.release();
-      restoringTree.current = true;
-      setContextMenu(null);
-      return;
-    }
-    if (!windowActive) {
-      // Rule: 失焦只暂停自动刷新，保留当前文件树、正文与预览供继续阅读。
+    if (!active || !windowActive) {
+      // Rule: 切换页签或失焦只暂停自动刷新；阅读数据保留到切换项目或卸载时释放。
       setContextMenu(null);
       return;
     }
     refreshView();
-  }, [active, windowActive, refreshView, session]);
+  }, [active, windowActive, refreshView]);
 
   useEffect(() => {
     if (!active || !windowActive || !selectedPath) return;

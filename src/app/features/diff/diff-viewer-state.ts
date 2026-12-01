@@ -1,4 +1,24 @@
 import type { FileChange } from '../../domain/types.js';
+import { fileDiffKey } from './file-diff-loader.js';
+
+export interface DiffReadingPosition {
+  selectedFileId: string | null;
+  search: string;
+  reviewedIds: Set<string>;
+  versions: Map<string, string>;
+  listScrollTop: number;
+}
+
+export function restoreDiffReadingPosition(position: DiffReadingPosition | undefined, files: FileChange[]): DiffReadingPosition {
+  const versions = new Map(files.map(file => [file.id, fileDiffKey(file)]));
+  return {
+    selectedFileId: files.some(file => file.id === position?.selectedFileId) ? position!.selectedFileId : files[0]?.id ?? null,
+    search: position?.search ?? '',
+    reviewedIds: new Set([...position?.reviewedIds ?? []].filter(id => versions.has(id) && versions.get(id) === position?.versions.get(id))),
+    versions,
+    listScrollTop: position?.listScrollTop ?? 0,
+  };
+}
 
 export type WorkingDiffMode = 'staged' | 'unstaged';
 

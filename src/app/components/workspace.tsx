@@ -4,7 +4,7 @@ import { C } from '../theme';
 import { AiCommitPanel } from './ai-commit-panel';
 import { DiffList } from './diff-list';
 import { ConflictBanner, RepoHeader, summarizeFiles } from './workspace-parts';
-import { RepoHistoryTab } from './repo-history-tab';
+import { RepoHistoryTab, type RepoHistoryPosition } from './repo-history-tab';
 import { useAppBackend } from '../application/backend-context';
 import { useWindowActivity } from '../application/use-window-activity';
 import { useRepoCommandPanel } from '../features/commands/use-repo-command-panel';
@@ -190,8 +190,10 @@ export function Workspace({
   } = terminalTabs;
   const mainTab = selectedMainTab === 'docker' && !repo?.dockerFiles ? 'changes' : selectedMainTab;
   const [filesEnabled, setFilesEnabled] = useState(false);
+  const [dockerEnabled, setDockerEnabled] = useState(false);
   // Effect: 每仓库只保留轻量阅读位置，切换后释放正文和目录缓存。
   const filePositions = useRef(new Map<string, RepoFilePosition>());
+  const historyPositions = useRef(new Map<string, RepoHistoryPosition>());
   const activityRepoId = repo?.id ?? '';
 
   useEffect(() => {
@@ -207,10 +209,13 @@ export function Workspace({
 
   useEffect(() => {
     if (mainTab === 'files') setFilesEnabled(true);
+    if (mainTab === 'docker') setDockerEnabled(true);
   }, [mainTab]);
   useEffect(() => {
-    for (const id of filePositions.current.keys()) {
-      if (!repoDetails[id]) filePositions.current.delete(id);
+    for (const positions of [filePositions.current, historyPositions.current]) {
+      for (const id of positions.keys()) {
+        if (!repoDetails[id]) positions.delete(id);
+      }
     }
   }, [repoDetails]);
 
@@ -260,9 +265,10 @@ export function Workspace({
       settings,
       target: { path: repo.path, category: repo.category },
     })),
-    // Rule: periodic snapshots replace RepoDetail objects; only stable request inputs may reload an open diff.
+    // Rule: 周期快照替换仓库对象时，只有稳定请求参数变化才重建差异读取器。
     [backend, repo.id, repo.path, repo.category, settings],
   );
+  useEffect(() => () => fileDiffLoader.dispose?.(), [fileDiffLoader]);
   const isConflict = repo.conflicts > 0;
 
   const mainTabs: { key: MainTab; label: string }[] = [
@@ -393,6 +399,8 @@ export function Workspace({
                 initialHasMore={repo.historyHasMore}
                 settings={settings}
                 active={mainTab === 'history'}
+                position={historyPositions.current.get(repo.id)}
+                onPositionChange={next => { historyPositions.current.set(repo.id, next); }}
                 onOpenDiffViewer={detail => onOpenDiffViewer({ kind: 'commit', repoId: repo.id, commitHash: detail.hash, commitDetail: detail })}
               />
             </div>
@@ -411,10 +419,12 @@ export function Workspace({
                 </Suspense>
               )}
             </div>
-            {mainTab === 'docker' && repo.dockerFiles && (
-              <Suspense fallback={<p role="status" style={{ margin: 16, color: C.textSecondary, fontSize: 12 }}>正在加载 Docker…</p>}>
-                <RepoDockerTab key={repo.id} repoId={repo.id} repoPath={repo.path} windowActive={windowActive} />
-              </Suspense>
+            {dockerEnabled && repo.dockerFiles && (
+              <div style={{ position: 'absolute', inset: 0, display: 'flex', visibility: mainTab === 'docker' ? 'visible' : 'hidden', pointerEvents: mainTab === 'docker' ? 'auto' : 'none' }}>
+                <Suspense fallback={<p role="status" style={{ margin: 16, color: C.textSecondary, fontSize: 12 }}>正在加载 Docker…</p>}>
+                  <RepoDockerTab key={repo.id} repoId={repo.id} repoPath={repo.path} windowActive={windowActive && mainTab === 'docker'} />
+                </Suspense>
+              </div>
             )}
           </>
         )}

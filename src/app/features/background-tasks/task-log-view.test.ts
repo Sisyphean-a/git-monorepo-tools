@@ -81,6 +81,83 @@ test('ended tasks read the final tail once and failures remain explicit', async 
   view.dispose();
 });
 
+test('pausing retains the log cursor and resumes with increments without blanking the view', async () => {
+  const timers = scheduler();
+  const cursors: number[] = [];
+  const views: TaskLogView[] = [];
+  const view = createTaskLogView({
+    read: async cursor => {
+      cursors.push(cursor);
+      return cursor === -1
+        ? { text: 'before\n', cursor: 7, reset: true, truncated: false }
+        : { text: 'after\n', cursor: 13, reset: false, truncated: false };
+    },
+    onView: next => views.push(next), onError: () => {}, repeat: true, ...timers,
+  });
+  await view.refresh();
+  view.pause();
+  await view.refresh();
+  assert.equal(timers.callbacks.size, 0);
+  assert.equal(views.at(-1)?.text, 'before\n');
+  await view.resume(false);
+  assert.deepEqual(cursors, [-1, 7]);
+  assert.equal(views.at(-1)?.text, 'before\nafter\n');
+  assert.equal(timers.callbacks.size, 0);
+  view.dispose();
+});
+
+test('a response arriving during pause cannot overwrite retained output or advance its cursor', async () => {
+  const timers = scheduler();
+  const views: TaskLogView[] = [];
+  let finish!: (result: BackgroundTaskLog) => void;
+  const cursors: number[] = [];
+  const view = createTaskLogView({
+    read: cursor => { cursors.push(cursor); return new Promise(resolve => { finish = resolve; }); },
+    onView: next => views.push(next), onError: () => {}, repeat: true, ...timers,
+  });
+  const pending = view.refresh();
+  view.pause();
+  finish({ text: 'late', cursor: 4, reset: true, truncated: false });
+  await pending;
+  assert.equal(views.length, 0);
+  const resumed = view.resume(false);
+  finish({ text: 'current', cursor: 7, reset: true, truncated: false });
+  await resumed;
+  assert.deepEqual(cursors, [-1, -1]);
+  assert.equal(views.at(-1)?.text, 'current');
+  view.dispose();
+});
+
+test('rapid reactivation waits for the previous request then schedules one fresh read', async () => {
+  const timers = scheduler();
+  const views: TaskLogView[] = [];
+  let finish!: (result: BackgroundTaskLog) => void;
+  let calls = 0;
+  const view = createTaskLogView({
+    read: async () => {
+      calls++;
+      if (calls === 1) return new Promise(resolve => { finish = resolve; });
+      return { text: 'latest', cursor: 6, reset: true, truncated: false };
+    },
+    onView: next => views.push(next), onError: () => {}, repeat: true, ...timers,
+  });
+  const pending = view.refresh();
+  view.pause();
+  await view.resume(false);
+  assert.equal(calls, 1);
+  finish({ text: 'old', cursor: 3, reset: true, truncated: false });
+  await pending;
+  assert.equal(views.length, 0);
+  assert.equal(timers.callbacks.size, 1);
+  timers.tick();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(calls, 2);
+  assert.equal(views.at(-1)?.text, 'latest');
+  assert.equal(timers.callbacks.size, 0);
+  view.dispose();
+});
+
 test('unchanged output does not rebuild the displayed log', async () => {
   let changes = 0;
   const view = createTaskLogView({

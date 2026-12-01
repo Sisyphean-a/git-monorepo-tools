@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { FileChange } from '../../domain/types.js';
-import { chooseDefaultWorkingDiffMode, filterWorkingDiffFiles } from './diff-viewer-state.js';
+import { chooseDefaultWorkingDiffMode, filterWorkingDiffFiles, restoreDiffReadingPosition } from './diff-viewer-state.js';
 
 const staged: FileChange = { id: 'staged', status: 'M', path: 'staged.ts', additions: 1, deletions: 0, size: '1 KB', staged: true };
 const unstaged: FileChange = { id: 'unstaged', status: 'M', path: 'unstaged.ts', additions: 1, deletions: 0, size: '1 KB', staged: false };
@@ -10,6 +10,22 @@ const untracked: FileChange = { id: 'untracked', status: 'A', path: 'new.ts', ad
 test('working diff mode excludes untracked files', () => {
   assert.deepEqual(filterWorkingDiffFiles([staged, unstaged, untracked], 'staged'), [staged]);
   assert.deepEqual(filterWorkingDiffFiles([staged, unstaged, untracked], 'unstaged'), [unstaged]);
+});
+
+test('restoring review state retains unchanged files and removes changed or missing entries', () => {
+  const original = restoreDiffReadingPosition(undefined, [staged, unstaged]);
+  original.selectedFileId = unstaged.id;
+  original.search = 'src';
+  original.listScrollTop = 144;
+  original.reviewedIds = new Set([staged.id, unstaged.id]);
+  const restored = restoreDiffReadingPosition(original, [staged, { ...unstaged, additions: 2 }]);
+  assert.equal(restored.selectedFileId, unstaged.id);
+  assert.equal(restored.search, 'src');
+  assert.equal(restored.listScrollTop, 144);
+  assert.deepEqual([...restored.reviewedIds], [staged.id]);
+  const removed = restoreDiffReadingPosition(original, [staged]);
+  assert.equal(removed.selectedFileId, staged.id);
+  assert.deepEqual([...removed.reviewedIds], [staged.id]);
 });
 
 test('working diff mode defaults to the only populated source and unstaged when both exist', () => {

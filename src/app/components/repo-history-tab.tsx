@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Clock3, Copy, GitBranch, GitCommit, GitCompare, GitMerge } from 'lucide-react';
 import { useAppBackend } from '../application/backend-context';
 import { buildCommitGraph, CommitGraphRow, MAX_GRAPH_LANES } from './commit-graph';
@@ -10,6 +10,15 @@ import type { AppSettings, CommitDetail, CommitSummary, HistoryScope, RepoRef } 
 
 const HISTORY_PAGE_SIZE = 50;
 
+export interface RepoHistoryPosition {
+  scope: HistoryScope;
+  selectedRefs: string[];
+  selectedHash: string;
+  scrollTop: number;
+  detailScrollTop: number;
+  loadedCount: number;
+}
+
 interface RepoHistoryTabProps {
   repoId: string;
   historyRevision: string;
@@ -18,16 +27,21 @@ interface RepoHistoryTabProps {
   initialHasMore: boolean;
   settings: AppSettings;
   active: boolean;
+  position?: RepoHistoryPosition;
+  onPositionChange?: (position: RepoHistoryPosition) => void;
   onOpenDiffViewer: (detail: CommitDetail) => void;
 }
 
-export function RepoHistoryTab({ repoId, historyRevision, initialCommits, initialTotal, initialHasMore, settings, active, onOpenDiffViewer }: RepoHistoryTabProps) {
+export function RepoHistoryTab({ repoId, historyRevision, initialCommits, initialTotal, initialHasMore, settings, active, position, onPositionChange, onOpenDiffViewer }: RepoHistoryTabProps) {
   const backend = useAppBackend();
+  const positionRef = useRef<RepoHistoryPosition>(position ?? { scope: 'all', selectedRefs: [], selectedHash: '', scrollTop: 0, detailScrollTop: 0, loadedCount: HISTORY_PAGE_SIZE });
+  const onPositionChangeRef = useRef(onPositionChange);
+  onPositionChangeRef.current = onPositionChange;
   const [commits, setCommits] = useState<CommitSummary[]>(initialCommits);
   const [total, setTotal] = useState(initialTotal);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [selectedHash, setSelectedHash] = useState<string>(initialCommits[0]?.hash ?? '');
+  const [selectedHash, setSelectedHash] = useState<string>(positionRef.current.selectedHash || initialCommits[0]?.hash || '');
   const [detail, setDetail] = useState<CommitDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -35,11 +49,12 @@ export function RepoHistoryTab({ repoId, historyRevision, initialCommits, initia
   const [initialLoading, setInitialLoading] = useState(false);
   const [initialLoadError, setInitialLoadError] = useState<string | null>(null);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
-  const [scope, setScope] = useState<HistoryScope>('all');
-  const [selectedRefs, setSelectedRefs] = useState<string[]>([]);
+  const [scope, setScope] = useState<HistoryScope>(positionRef.current.scope);
+  const [selectedRefs, setSelectedRefs] = useState<string[]>(positionRef.current.selectedRefs);
   const [refs, setRefs] = useState<RepoRef[]>([]);
   const historyListRef = useRef<HTMLDivElement | null>(null);
-  const [historyScrollTop, setHistoryScrollTop] = useState(0);
+  const detailListRef = useRef<HTMLDivElement | null>(null);
+  const [historyScrollTop, setHistoryScrollTop] = useState(positionRef.current.scrollTop);
   const [historyViewportHeight, setHistoryViewportHeight] = useState(HISTORY_VIEWPORT_HEIGHT);
   const requestKey = `${repoId}|${historyRevision}|${scope}|${JSON.stringify(selectedRefs)}`;
   const loadedRequestKeyRef = useRef('');
@@ -56,12 +71,10 @@ export function RepoHistoryTab({ repoId, historyRevision, initialCommits, initia
     setInitialLoadError(null);
     setLoadMoreError(null);
     setLoadingMore(false);
-    setHistoryScrollTop(0);
-    if (historyListRef.current) historyListRef.current.scrollTop = 0;
     void backend.fetchRepoHistory({
       repoId,
       offset: 0,
-      limit: HISTORY_PAGE_SIZE,
+      limit: Math.min(HISTORY_MAX_COMMITS, Math.max(HISTORY_PAGE_SIZE, positionRef.current.loadedCount)),
       settings: settingsRef.current,
       scope,
       refs: scope === 'selected' ? selectedRefs : undefined,
@@ -82,7 +95,11 @@ export function RepoHistoryTab({ repoId, historyRevision, initialCommits, initia
         setCommits(nextCommits);
         setTotal(next.total);
         setHasMore(next.hasMore);
-        setSelectedHash(nextCommits[0]?.hash ?? '');
+        setSelectedHash(current => {
+          if (nextCommits.some(commit => commit.hash === current)) return current;
+          positionRef.current = { ...positionRef.current, detailScrollTop: 0 };
+          return nextCommits[0]?.hash ?? '';
+        });
       })
       .catch(error => {
         if (!cancelled) setInitialLoadError(error instanceof Error ? error.message : '提交历史加载失败');
@@ -133,6 +150,25 @@ export function RepoHistoryTab({ repoId, historyRevision, initialCommits, initia
     observer.observe(node);
     return () => observer.disconnect();
   }, [commits.length, initialLoading]);
+
+  useLayoutEffect(() => {
+    if (!initialLoading && historyListRef.current) historyListRef.current.scrollTop = positionRef.current.scrollTop;
+  }, [initialLoading, commits]);
+
+  useLayoutEffect(() => {
+    if (!detailLoading && detailListRef.current) detailListRef.current.scrollTop = positionRef.current.detailScrollTop;
+  }, [detailLoading, detail]);
+
+  useEffect(() => {
+    if (initialLoading || loadedRequestKeyRef.current !== requestKey) return;
+    positionRef.current = { ...positionRef.current, scope, selectedRefs, selectedHash, scrollTop: historyScrollTop, loadedCount: commits.length };
+    onPositionChangeRef.current?.(positionRef.current);
+  }, [scope, selectedRefs, selectedHash, historyScrollTop, commits.length, initialLoading, requestKey]);
+
+  const selectCommit = (hash: string) => {
+    if (hash !== selectedHash) positionRef.current = { ...positionRef.current, detailScrollTop: 0 };
+    setSelectedHash(hash);
+  };
 
   const selectedSummary = useMemo(
     () => commits.find(commit => commit.hash === selectedHash) ?? null,
@@ -238,6 +274,12 @@ export function RepoHistoryTab({ repoId, historyRevision, initialCommits, initia
               refs={refs}
               disabled={initialLoading}
               onApply={(nextScope, nextRefs) => {
+                if (nextScope === scope && JSON.stringify(nextRefs) === JSON.stringify(selectedRefs)) return;
+                positionRef.current = { scope: nextScope, selectedRefs: nextRefs, selectedHash: '', scrollTop: 0, detailScrollTop: 0, loadedCount: HISTORY_PAGE_SIZE };
+                onPositionChangeRef.current?.(positionRef.current);
+                setSelectedHash('');
+                setDetail(null);
+                setHistoryScrollTop(0);
                 setScope(nextScope);
                 setSelectedRefs(nextRefs);
               }}
@@ -286,7 +328,7 @@ export function RepoHistoryTab({ repoId, historyRevision, initialCommits, initia
             >
               <CommitGraphRow row={commitGraph.rows[rowIndex]!} selected={commit.hash === selectedHash} laneCount={commitGraph.laneCount} />
               <button
-                onClick={() => setSelectedHash(commit.hash)}
+                onClick={() => selectCommit(commit.hash)}
                 style={{
                   width: '100%',
                   height: 56,
@@ -361,7 +403,10 @@ export function RepoHistoryTab({ repoId, historyRevision, initialCommits, initia
           </div>
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', padding: '12px 14px' }}>
+        <div ref={detailListRef} onScroll={event => {
+          positionRef.current = { ...positionRef.current, detailScrollTop: event.currentTarget.scrollTop };
+          onPositionChangeRef.current?.(positionRef.current);
+        }} style={{ flex: 1, overflowY: 'auto', padding: '12px 14px' }}>
           {detailLoading && <div style={{ color: C.textWeak, fontSize: 12 }}>正在加载提交详情…</div>}
           {!detailLoading && detailError && <div style={{ color: C.conflict, fontSize: 12 }}>{detailError}</div>}
           {!detailLoading && !detailError && detail && (
