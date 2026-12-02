@@ -105,12 +105,12 @@ function TreeRow({ name, path, depth, directory, expanded, selected, onClick, on
   const icon = directory ? null : fileIconKind(name);
   const iconColor = directory ? folderIconColor(name) : icon!.color;
   return <button type="button" className="repo-file-tree-row" data-selected={selected} title={path || name} onClick={onClick} onContextMenu={onContextMenu}
-    style={{ width: '100%', height: FILE_TREE_ROW_HEIGHT, padding: `0 8px 0 ${8 + depth * 16}px`, display: 'flex', alignItems: 'center', gap: 5, border: 'none', background: selected ? C.selectedBg : 'transparent', color: selected ? C.textPrimary : C.textSecondary, cursor: 'pointer', fontSize: 12, textAlign: 'left' }}>
-    <span style={{ width: 14, height: 14, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: C.textWeak, flexShrink: 0 }}>
+    style={{ width: '100%', height: FILE_TREE_ROW_HEIGHT, padding: `0 8px 0 ${8 + depth * 16}px`, display: 'flex', alignItems: 'center', gap: 5, border: 'none', background: selected ? 'var(--file-reader-selection)' : 'transparent', color: selected ? 'var(--file-reader-heading)' : 'var(--file-reader-text)', cursor: 'pointer', fontSize: 12, textAlign: 'left' }}>
+    <span style={{ width: 14, height: 14, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--file-reader-muted)', flexShrink: 0 }}>
       {directory ? (expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />) : null}
     </span>
     <span style={{ width: 17, height: 17, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: iconColor, flexShrink: 0 }}>
-      {directory ? (expanded ? <FolderOpen size={16} fill={iconColor} fillOpacity={0.3} /> : <Folder size={16} fill={iconColor} fillOpacity={0.3} />)
+      {directory ? (expanded ? <FolderOpen size={16} fill={iconColor} fillOpacity={0.12} /> : <Folder size={16} fill={iconColor} fillOpacity={0.12} />)
         : icon?.kind === 'badge' ? <span style={{ width: 16, height: 16, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 2, background: icon.background, color: icon.color, fontSize: icon.label.length > 2 ? 8 : 9, fontWeight: 800, lineHeight: 1 }}>{icon.label}</span>
           : icon?.kind === 'git' ? <GitBranch size={16} /> : icon?.kind === 'markdown' ? <FileText size={16} /> : icon?.kind === 'robot' ? <Bot size={16} /> : icon?.kind === 'image' ? <FileImage size={16} /> : icon?.kind === 'archive' ? <Archive size={16} /> : <File size={15} />}
     </span>
@@ -119,8 +119,8 @@ function TreeRow({ name, path, depth, directory, expanded, selected, onClick, on
 }
 
 function TreeHint({ depth, text, icon, action, error, onClick }: { depth: number; text: string; icon?: ReactNode; action?: string; error?: boolean; onClick?: () => void }) {
-  return <div style={{ minHeight: FILE_TREE_ROW_HEIGHT, paddingLeft: 28 + depth * 16, paddingRight: 8, display: 'flex', alignItems: 'center', gap: 6, color: error ? C.conflict : C.textWeak, fontSize: 11 }}>
+  return <div style={{ minHeight: FILE_TREE_ROW_HEIGHT, paddingLeft: 28 + depth * 16, paddingRight: 8, display: 'flex', alignItems: 'center', gap: 6, color: error ? C.conflict : 'var(--file-reader-muted)', fontSize: 11 }}>
     {icon}<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{text}</span>
-    {action && <button type="button" onClick={onClick} style={{ border: 'none', background: 'none', color: C.needPull, padding: 0, cursor: 'pointer', fontSize: 11 }}>{action}</button>}
+    {action && <button type="button" onClick={onClick} style={{ border: 'none', background: 'none', color: 'var(--file-reader-link)', padding: 0, cursor: 'pointer', fontSize: 11 }}>{action}</button>}
   </div>;
 }

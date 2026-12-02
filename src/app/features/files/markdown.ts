@@ -1,4 +1,5 @@
 import { Marked, type RendererObject, type Tokens } from 'marked';
+import { parseDocument, stringify } from 'yaml';
 import { classifyMarkdownHref } from './markdown-links.js';
 
 export interface MarkdownRenderOptions {
@@ -46,7 +47,62 @@ export function renderMarkdown(content: string, options: MarkdownRenderOptions =
   // 而 .codestable 等仓库文档按“一行一个字段”书写，折叠后会丢失行结构。
   const instance = new Marked<string, string>({ gfm: true, breaks: true });
   instance.use({ renderer });
-  return instance.parse(content, { async: false });
+  const frontmatter = renderFrontmatter(content);
+  return frontmatter.html + instance.parse(frontmatter.body, { async: false });
+}
+
+function renderFrontmatter(content: string): { html: string; body: string } {
+  const opening = /^\uFEFF?---[ \t]*\r?\n/.exec(content);
+  if (!opening) return { html: '', body: content };
+  const rest = content.slice(opening[0].length);
+  const closing = /^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/m.exec(rest);
+  if (!closing) return { html: '', body: content };
+
+  const source = rest.slice(0, closing.index);
+  const body = rest.slice(closing.index + closing[0].length);
+  let fields: Map<string, unknown>;
+  try {
+    const document = parseDocument(source, { intAsBigInt: true });
+    const issue = document.errors[0] ?? document.warnings[0];
+    if (issue) throw issue;
+    // Rule: 保留字段名与整数原值；Map 避免把仓库字段当成对象原型属性。
+    if (document.contents === null) return { html: '', body };
+    const value = document.toJS({ mapAsMap: true });
+    if (!(value instanceof Map) || [...value.keys()].some(key => typeof key !== 'string')) {
+      throw new Error('元数据必须是字段名为字符串的 YAML 键值映射。');
+    }
+    fields = value;
+  } catch (error) {
+    // Failure: 错误显式展示，并保留元数据原文；正文仍可正常阅读。
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      html: `<section class="file-preview-frontmatter" aria-label="文档元数据"><div class="file-preview-frontmatter-header"><span class="file-preview-frontmatter-error">元数据解析失败</span><p class="file-preview-frontmatter-description">${escapeHtml(message)}</p></div><pre class="file-preview-code-block"><code>${escapeHtml(source)}</code></pre></section>`,
+      body,
+    };
+  }
+  if (fields.size === 0) return { html: '', body };
+
+  const titleKey = ['name', 'title'].find(key => typeof fields.get(key) === 'string' && (fields.get(key) as string).trim());
+  const description = fields.get('description');
+  const hasDescription = typeof description === 'string' && description.trim().length > 0;
+  const rows = [...fields].filter(([key]) => key !== titleKey && !(key === 'description' && hasDescription));
+  const header = titleKey || hasDescription
+    ? `<div class="file-preview-frontmatter-header">${titleKey ? `<div class="file-preview-frontmatter-name">${escapeHtml(fields.get(titleKey) as string)}</div>` : ''}${hasDescription ? `<p class="file-preview-frontmatter-description">${escapeHtml(description)}</p>` : ''}</div>`
+    : '';
+  const properties = rows.map(([key, value]) => `<div class="file-preview-frontmatter-row"><dt>${escapeHtml(key)}</dt><dd>${renderFrontmatterValue(value)}</dd></div>`).join('');
+  return {
+    html: `<section class="file-preview-frontmatter" aria-label="文档元数据">${header}${properties ? `<dl class="file-preview-frontmatter-fields">${properties}</dl>` : ''}</section>`,
+    body,
+  };
+}
+
+function renderFrontmatterValue(value: unknown): string {
+  if (value instanceof Map || Array.isArray(value)) {
+    const size = value instanceof Map ? value.size : value.length;
+    return `<details class="file-preview-frontmatter-details"><summary>${size} 项</summary><pre class="file-preview-code-block"><code>${escapeHtml(stringify(value, { lineWidth: 0 }).trimEnd())}</code></pre></details>`;
+  }
+  if (typeof value === 'string') return escapeHtml(value);
+  return `<span class="file-preview-frontmatter-literal">${escapeHtml(String(value))}</span>`;
 }
 
 export function escapeHtml(value: string): string {

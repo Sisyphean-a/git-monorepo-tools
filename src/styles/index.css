@@ -57,9 +57,17 @@ button {
 }
 
 .sidebar-category-button:hover,
-.sidebar-repo-item[data-selected='false']:hover,
-.repo-file-tree-row[data-selected='false']:hover {
+.sidebar-repo-item[data-selected='false']:hover {
   background: rgba(221, 235, 255, 0.04) !important;
+}
+
+.repo-file-tree-row[data-selected='false']:hover {
+  background: var(--file-reader-hover) !important;
+}
+
+.repo-file-tree-row:focus-visible {
+  outline: 1px solid var(--file-reader-link);
+  outline-offset: -1px;
 }
 
 .sidebar-repo-item[data-selected='false']:hover {
@@ -68,7 +76,7 @@ button {
 
 .repo-file-context-action:hover,
 .repo-file-context-action:focus-visible {
-  background: rgba(221, 235, 255, 0.08) !important;
+  background: var(--file-reader-hover) !important;
 }
 
 .repo-terminal-viewport .xterm-viewport {
@@ -78,7 +86,7 @@ button {
 .repo-files-resizer:hover,
 .repo-files-resizer:focus-visible,
 .repo-files-resizer[data-dragging='true'] {
-  background: #2e3d52;
+  background: var(--file-reader-link);
 }
 
 body.repo-files-resizing,
@@ -110,9 +118,36 @@ textarea::placeholder {
   background: #2e3d52;
 }
 
+/* 文件树、工具栏与正文共用色板，作用域不延伸到其他页签。 */
+.repo-files-workbench {
+  --file-reader-bg: #191b1f;
+  --file-reader-sidebar-bg: #17191d;
+  --file-reader-hover: rgba(225, 227, 230, 0.05);
+  --file-reader-selection: rgba(130, 169, 214, 0.12);
+  --file-reader-text: #b8bcc4;
+  --file-reader-heading: #e1e3e6;
+  --file-reader-muted: #9298a2;
+  --file-reader-code-bg: #22252b;
+  --file-reader-code-text: #a7bbcd;
+  --file-reader-border: #303238;
+  --file-reader-link: #82a9d6;
+}
+
+.repo-files-workbench input::placeholder {
+  color: var(--file-reader-muted);
+}
+
+.repo-files-workbench ::-webkit-scrollbar-thumb {
+  background: #656a73;
+}
+
+.repo-files-workbench ::-webkit-scrollbar-thumb:hover {
+  background: var(--file-reader-muted);
+}
+
 .repo-file-preview-scroll,
 .file-preview-markdown pre.file-preview-code-block {
-  scrollbar-color: #607b98 #182434;
+  scrollbar-color: #656a73 var(--file-reader-code-bg);
 }
 
 .repo-file-preview-scroll::-webkit-scrollbar,
@@ -123,19 +158,19 @@ textarea::placeholder {
 
 .repo-file-preview-scroll::-webkit-scrollbar-track,
 .file-preview-markdown pre.file-preview-code-block::-webkit-scrollbar-track {
-  background: #182434;
+  background: var(--file-reader-code-bg);
 }
 
 .repo-file-preview-scroll::-webkit-scrollbar-thumb,
 .file-preview-markdown pre.file-preview-code-block::-webkit-scrollbar-thumb {
-  background: #607b98;
-  border: 2px solid #182434;
+  background: #656a73;
+  border: 2px solid var(--file-reader-code-bg);
   border-radius: 7px;
 }
 
 .repo-file-preview-scroll::-webkit-scrollbar-thumb:hover,
 .file-preview-markdown pre.file-preview-code-block::-webkit-scrollbar-thumb:hover {
-  background: #8fa6bf;
+  background: var(--file-reader-muted);
 }
 
 @keyframes spin {

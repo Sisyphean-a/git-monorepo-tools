@@ -274,9 +274,9 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
   }, [backend, renderedFile, openLinkedFile]);
 
   return (
-    <div ref={filesLayoutRef} style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', background: C.appBg }}>
-      <div ref={sidebarRef} style={{ width: effectiveTreeWidth, flexShrink: 0, display: 'flex', flexDirection: 'column', borderRight: `1px solid ${C.border}`, background: C.panel1 }}>
-        <div style={{ height: 34, padding: '0 12px', display: 'flex', alignItems: 'center', color: C.textWeak, fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', borderBottom: `1px solid ${C.border}` }}>
+    <div ref={filesLayoutRef} className="repo-files-workbench" style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', background: 'var(--file-reader-bg)' }}>
+      <div ref={sidebarRef} style={{ width: effectiveTreeWidth, flexShrink: 0, display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--file-reader-border)', background: 'var(--file-reader-sidebar-bg)' }}>
+        <div style={{ height: 34, padding: '0 12px', display: 'flex', alignItems: 'center', color: 'var(--file-reader-muted)', fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', borderBottom: '1px solid var(--file-reader-border)' }}>
           资源管理器
         </div>
         <RepoFileTree
@@ -291,20 +291,20 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
             onRetryDirectory={path => void loadDirectory(path)}
             onContextMenu={handleTreeContextMenu}
         />
-        <div title={repo.path} style={{ padding: '7px 10px', borderTop: `1px solid ${C.border}`, color: C.textWeak, fontSize: 10, fontFamily: 'JetBrains Mono, monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <div title={repo.path} style={{ padding: '7px 10px', borderTop: '1px solid var(--file-reader-border)', color: 'var(--file-reader-muted)', fontSize: 10, fontFamily: 'JetBrains Mono, monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {repo.path}
         </div>
       </div>
 
       {contextMenu && contextValues && active && (
-        <div role="menu" aria-label={`${contextMenu.entry.name} 操作`} onPointerDown={event => event.stopPropagation()} style={{ position: 'fixed', left: contextMenu.x, top: contextMenu.y, zIndex: 40, width: 208, padding: '4px 0', background: C.panel2, border: `1px solid ${C.borderLight}`, borderRadius: 8, boxShadow: '0 12px 30px rgba(0,0,0,0.4)' }}>
+        <div role="menu" aria-label={`${contextMenu.entry.name} 操作`} onPointerDown={event => event.stopPropagation()} style={{ position: 'fixed', left: contextMenu.x, top: contextMenu.y, zIndex: 40, width: 208, padding: '4px 0', background: 'var(--file-reader-code-bg)', border: '1px solid var(--file-reader-border)', borderRadius: 8, boxShadow: '0 12px 30px rgba(0,0,0,0.4)' }}>
           {[
             { label: '在资源管理器中打开', action: () => revealTreeEntry(contextMenu.entry) },
             { label: '复制文件名称', action: () => copyTreeEntry(contextValues.name) },
             { label: '复制文件相对路径', action: () => copyTreeEntry(contextValues.relativePath) },
             { label: '复制文件绝对路径', action: () => copyTreeEntry(contextValues.absolutePath) },
           ].map(({ label, action }) => (
-            <button key={label} className="repo-file-context-action" type="button" role="menuitem" onClick={() => { setContextMenu(null); action(); }} style={{ display: 'block', width: '100%', padding: '7px 12px', border: 0, background: 'transparent', color: C.textPrimary, textAlign: 'left', fontSize: 12, cursor: 'pointer' }}>
+            <button key={label} className="repo-file-context-action" type="button" role="menuitem" onClick={() => { setContextMenu(null); action(); }} style={{ display: 'block', width: '100%', padding: '7px 12px', border: 0, background: 'transparent', color: 'var(--file-reader-text)', textAlign: 'left', fontSize: 12, cursor: 'pointer' }}>
               {label}
             </button>
           ))}
@@ -329,7 +329,7 @@ export function RepoFilesTab({ repo, settings, active, position, onPositionChang
         style={{ width: treeResizerWidth, flexShrink: 0, cursor: 'col-resize', touchAction: 'none' }}
       />
 
-      <div style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', background: C.appBg }}>
+      <div className="repo-file-reader" style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--file-reader-bg)' }}>
         <FilePreview
           active={active}
           state={fileState}
@@ -470,7 +470,7 @@ const FilePreview = memo(function FilePreview({
 
   if (state.status === 'idle') {
     return (
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 10, color: C.textWeak }}>
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 10, color: 'var(--file-reader-muted)' }}>
         <FileText size={30} strokeWidth={1.4} />
         <span style={{ fontSize: 12 }}>从左侧选择文件以查看内容</span>
       </div>
@@ -485,10 +485,10 @@ const FilePreview = memo(function FilePreview({
 
   return (
     <>
-      <div style={{ height: 34, padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8, borderBottom: `1px solid ${C.border}`, background: C.panel1, color: C.textSecondary, flexShrink: 0 }}>
-        <File size={13} color={C.textWeak} />
+      <div style={{ height: 34, padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid var(--file-reader-border)', background: 'var(--file-reader-bg)', color: 'var(--file-reader-muted)', flexShrink: 0 }}>
+        <File size={13} color="var(--file-reader-muted)" />
         <span title={path} style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, fontFamily: 'JetBrains Mono, monospace' }}>{path}</span>
-        {(notice || anchorNotice) && <span title={notice || anchorNotice} style={{ color: C.textWeak, fontSize: 10, flexShrink: 0, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{notice || anchorNotice}</span>}
+        {(notice || anchorNotice) && <span title={notice || anchorNotice} style={{ color: 'var(--file-reader-muted)', fontSize: 10, flexShrink: 0, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{notice || anchorNotice}</span>}
         {file && <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
           {kind === 'markdown' && activeHtml !== null && <>
             <ViewModeButton active={markdownView === 'preview'} label="预览" onClick={() => onMarkdownViewChange('preview')} />
@@ -496,7 +496,7 @@ const FilePreview = memo(function FilePreview({
           </>}
           <ViewModeButton active={wrapLines} label="自动换行" onClick={() => onWrapLinesChange(!wrapLines)} />
         </div>}
-        {file && <span style={{ color: C.textWeak, fontSize: 10, flexShrink: 0 }}>{formatBytes(file.size)}</span>}
+        {file && <span style={{ color: 'var(--file-reader-muted)', fontSize: 10, flexShrink: 0 }}>{formatBytes(file.size)}</span>}
         <FindIconButton label="在当前文件中查找 (Ctrl+F)" disabled={!file} onClick={openSearch}>
           <Search size={13} />
         </FindIconButton>
@@ -516,9 +516,9 @@ const FilePreview = memo(function FilePreview({
             display: 'flex',
             alignItems: 'center',
             gap: 4,
-            border: `1px solid ${C.borderLight}`,
+            border: '1px solid var(--file-reader-border)',
             borderRadius: 8,
-            background: C.panel2,
+            background: 'var(--file-reader-code-bg)',
             boxShadow: '0 10px 28px rgba(0, 0, 0, 0.35)',
           }}
         >
@@ -544,11 +544,11 @@ const FilePreview = memo(function FilePreview({
               flex: 1,
               height: 27,
               padding: '0 8px',
-              border: `1px solid ${searchResult.error ? C.conflict : C.border}`,
+              border: `1px solid ${searchResult.error ? C.conflict : 'var(--file-reader-border)'}`,
               borderRadius: 5,
               outline: 'none',
-              background: C.panel1,
-              color: C.textPrimary,
+              background: 'var(--file-reader-bg)',
+              color: 'var(--file-reader-text)',
               fontFamily: 'JetBrains Mono, Consolas, monospace',
               fontSize: 11,
             }}
@@ -558,7 +558,7 @@ const FilePreview = memo(function FilePreview({
           <FindOptionButton label=".*" title="使用正则表达式" active={searchOptions.useRegex} onClick={() => setSearchOptions(current => ({ ...current, useRegex: !current.useRegex }))} />
           <span
             title={searchResult.error ?? (searchResult.matches.length > maxSimultaneousHighlights ? '匹配较多，仅高亮当前结果' : undefined)}
-            style={{ width: 58, flexShrink: 0, color: searchResult.error ? C.conflict : C.textWeak, fontSize: 10, textAlign: 'center', whiteSpace: 'nowrap' }}
+            style={{ width: 58, flexShrink: 0, color: searchResult.error ? C.conflict : 'var(--file-reader-muted)', fontSize: 10, textAlign: 'center', whiteSpace: 'nowrap' }}
           >
             {searchResult.error ? '表达式无效' : searchQuery ? (searchResult.matches.length > 0 ? `${normalizedMatchIndex + 1}/${searchResult.matches.length}` : '无结果') : ''}
           </span>
@@ -574,7 +574,7 @@ const FilePreview = memo(function FilePreview({
         </div>
       )}
       {state.status === 'loading' && (
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: C.textWeak, fontSize: 12 }}>
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--file-reader-muted)', fontSize: 12 }}>
           <LoaderCircle size={14} /> 正在读取文件…
         </div>
       )}
@@ -691,10 +691,10 @@ function FindOptionButton({
         height: 27,
         flexShrink: 0,
         padding: 0,
-        border: `1px solid ${active ? `${C.btnPrimary}88` : 'transparent'}`,
+        border: `1px solid ${active ? 'var(--file-reader-link)' : 'transparent'}`,
         borderRadius: 5,
-        background: active ? C.selectedBg : 'transparent',
-        color: active ? C.textPrimary : C.textSecondary,
+        background: active ? 'var(--file-reader-border)' : 'transparent',
+        color: active ? 'var(--file-reader-heading)' : 'var(--file-reader-muted)',
         cursor: 'pointer',
         fontFamily: 'JetBrains Mono, Consolas, monospace',
         fontSize: 11,
@@ -736,7 +736,7 @@ function FindIconButton({
         border: '1px solid transparent',
         borderRadius: 5,
         background: 'transparent',
-        color: disabled ? C.textWeak : C.textSecondary,
+        color: 'var(--file-reader-muted)',
         cursor: disabled ? 'default' : 'pointer',
         opacity: disabled ? 0.55 : 1,
       }}
@@ -753,10 +753,10 @@ function ViewModeButton({ active, label, onClick }: { active: boolean; label: st
       onClick={onClick}
       aria-pressed={active}
       style={{
-        border: `1px solid ${active ? C.borderLight : 'transparent'}`,
+        border: `1px solid ${active ? 'var(--file-reader-border)' : 'transparent'}`,
         borderRadius: 6,
-        background: active ? C.panel3 : 'transparent',
-        color: active ? C.textPrimary : C.textWeak,
+        background: active ? 'var(--file-reader-code-bg)' : 'transparent',
+        color: active ? 'var(--file-reader-heading)' : 'var(--file-reader-muted)',
         cursor: 'pointer',
         fontFamily: 'inherit',
         fontSize: 10,
@@ -775,11 +775,12 @@ const previewBodyStyle = {
   margin: 0,
   padding: '14px 16px 28px',
   overflow: 'auto',
-  background: C.appBg,
-  color: C.textPrimary,
+  background: 'var(--file-reader-bg)',
+  color: 'var(--file-reader-text)',
 } as const;
 
 const codeTextStyle = {
+  color: 'var(--file-reader-code-text)',
   fontFamily: 'JetBrains Mono, Consolas, monospace',
   fontSize: 12,
   lineHeight: 1.65,

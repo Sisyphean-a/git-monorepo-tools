@@ -1,9 +1,13 @@
-/* 颜色与 src/app/theme.ts 保持一致；只在本模块被动态加载时生效。 */
+/* 色板由 .repo-files-workbench 提供；只在预览渲染器被动态加载时生效。 */
 
 .file-preview-markdown {
-  font-size: 13px;
-  line-height: 1.7;
-  color: #ddebff;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 12px 8px 36px;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--file-reader-text);
   overflow-wrap: break-word;
 }
 
@@ -17,22 +21,24 @@
 .file-preview-markdown h4,
 .file-preview-markdown h5,
 .file-preview-markdown h6 {
-  margin: 20px 0 10px;
-  line-height: 1.35;
+  margin: 28px 0 12px;
+  line-height: 1.45;
   font-weight: 600;
-  color: #ddebff;
+  color: var(--file-reader-heading);
+}
+
+.file-preview-markdown strong,
+.file-preview-markdown b {
+  color: var(--file-reader-heading);
+  font-weight: 600;
 }
 
 .file-preview-markdown h1 {
-  font-size: 20px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid #253244;
+  font-size: 22px;
 }
 
 .file-preview-markdown h2 {
-  font-size: 17px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid #253244;
+  font-size: 18px;
 }
 
 .file-preview-markdown h3 {
@@ -42,8 +48,8 @@
 .file-preview-markdown h4,
 .file-preview-markdown h5,
 .file-preview-markdown h6 {
-  font-size: 13px;
-  color: #8fa6bf;
+  font-size: 14px;
+  color: var(--file-reader-heading);
 }
 
 .file-preview-markdown p,
@@ -52,7 +58,7 @@
 .file-preview-markdown blockquote,
 .file-preview-markdown table,
 .file-preview-markdown pre {
-  margin: 0 0 12px;
+  margin: 0 0 16px;
 }
 
 .file-preview-markdown ul,
@@ -61,7 +67,7 @@
 }
 
 .file-preview-markdown li + li {
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .file-preview-markdown li > ul,
@@ -70,7 +76,7 @@
 }
 
 .file-preview-markdown a {
-  color: #3b82f6;
+  color: var(--file-reader-link);
   text-decoration: none;
 }
 
@@ -80,18 +86,17 @@
 
 .file-preview-markdown code {
   padding: 1px 4px;
-  border: 1px solid #253244;
-  border-radius: 4px;
-  background: #141f2d;
+  border-radius: 3px;
+  background: var(--file-reader-code-bg);
+  color: var(--file-reader-code-text);
   font-family: 'JetBrains Mono', Consolas, monospace;
-  font-size: 12px;
+  font-size: 0.9em;
 }
 
 .file-preview-markdown pre.file-preview-code-block {
-  padding: 12px 14px;
-  border: 1px solid #253244;
+  padding: 14px 16px;
   border-radius: 6px;
-  background: #141f2d;
+  background: var(--file-reader-code-bg);
   overflow-x: auto;
 }
 
@@ -99,8 +104,8 @@
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 1.65;
   white-space: pre;
 }
 
@@ -115,14 +120,14 @@
 
 .file-preview-markdown blockquote {
   padding: 2px 0 2px 12px;
-  border-left: 3px solid #2e3d52;
-  color: #8fa6bf;
+  border-left: 2px solid var(--file-reader-border);
+  color: var(--file-reader-muted);
 }
 
 .file-preview-markdown hr {
   height: 0;
   border: 0;
-  border-top: 1px solid #253244;
+  border-top: 1px solid var(--file-reader-border);
 }
 
 .file-preview-markdown table {
@@ -135,18 +140,19 @@
 .file-preview-markdown th,
 .file-preview-markdown td {
   padding: 4px 10px;
-  border: 1px solid #253244;
+  border: 1px solid var(--file-reader-border);
   text-align: left;
 }
 
 .file-preview-markdown th {
-  background: #141f2d;
+  background: var(--file-reader-code-bg);
+  color: var(--file-reader-heading);
   font-weight: 600;
 }
 
 .file-preview-markdown img {
   max-width: 100%;
-  border: 1px solid #253244;
+  border: 1px solid var(--file-reader-border);
   border-radius: 6px;
 }
 
@@ -158,20 +164,132 @@
 }
 
 .file-preview-image-note {
-  color: #5f7084;
-  border-bottom: 1px dashed #253244;
+  color: var(--file-reader-muted);
+  border-bottom: 1px dashed var(--file-reader-border);
 }
 
-/* highlight.js token 颜色映射到项目色板 */
+/* Frontmatter 独立于正文标题，字段名保留原样以便对照原文。 */
+.file-preview-frontmatter {
+  min-width: 0;
+  margin: 0 0 22px;
+  border: 1px solid var(--file-reader-border);
+  border-radius: 8px;
+  background: var(--file-reader-code-bg);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.file-preview-frontmatter-header {
+  padding: 14px 16px;
+}
+
+.file-preview-frontmatter-name {
+  color: var(--file-reader-heading);
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.file-preview-frontmatter p.file-preview-frontmatter-description {
+  margin: 7px 0 0;
+  color: var(--file-reader-text);
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+.file-preview-frontmatter-header > .file-preview-frontmatter-description:first-child {
+  margin-top: 0;
+}
+
+.file-preview-frontmatter-fields {
+  margin: 0;
+}
+
+.file-preview-frontmatter-fields:first-child > .file-preview-frontmatter-row:first-child {
+  border-top: 0;
+}
+
+.file-preview-frontmatter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--file-reader-border);
+}
+
+.file-preview-frontmatter-row dt {
+  flex: 0 1 172px;
+  min-width: 0;
+  color: var(--file-reader-muted);
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.file-preview-frontmatter-row dd {
+  flex: 1 1 220px;
+  min-width: 0;
+  margin: 0;
+  color: var(--file-reader-text);
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.file-preview-frontmatter-literal {
+  color: var(--file-reader-code-text);
+  font-family: 'JetBrains Mono', Consolas, monospace;
+}
+
+.file-preview-frontmatter-details {
+  white-space: normal;
+}
+
+.file-preview-frontmatter-details summary {
+  width: fit-content;
+  padding: 1px 0;
+  color: var(--file-reader-muted);
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.file-preview-frontmatter-details summary:hover {
+  color: var(--file-reader-heading);
+}
+
+.file-preview-frontmatter-details summary:focus-visible {
+  outline: 2px solid var(--file-reader-link);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.file-preview-frontmatter-details pre.file-preview-code-block {
+  margin: 8px 0 0;
+}
+
+.file-preview-frontmatter > pre.file-preview-code-block {
+  margin: 0 16px 14px;
+}
+
+.file-preview-frontmatter-error {
+  color: #f59e0b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 语法高亮降低饱和度，保留语义区分。 */
 
 .hljs {
-  color: #ddebff;
+  color: var(--file-reader-code-text);
   background: transparent;
 }
 
 .hljs-comment,
 .hljs-quote {
-  color: #5f7084;
+  color: var(--file-reader-muted);
   font-style: italic;
 }
 
@@ -181,7 +299,7 @@
 .hljs-selector-tag,
 .hljs-doctag,
 .hljs-name {
-  color: #a78bfa;
+  color: #a1b8d3;
 }
 
 .hljs-string,
@@ -189,7 +307,7 @@
 .hljs-addition,
 .hljs-attribute,
 .hljs-meta .hljs-string {
-  color: #10b981;
+  color: #a9bea0;
 }
 
 .hljs-number,
@@ -199,32 +317,32 @@
 .hljs-template-variable,
 .hljs-selector-attr,
 .hljs-selector-pseudo {
-  color: #f59e0b;
+  color: #c6b08a;
 }
 
 .hljs-title,
 .hljs-title.class_,
 .hljs-title.function_ {
-  color: #38bdf8;
+  color: #b9c9d6;
 }
 
 .hljs-type,
 .hljs-built_in,
 .hljs-builtin-name {
-  color: #ddebff;
+  color: #c3c8d0;
 }
 
 .hljs-tag {
-  color: #8fa6bf;
+  color: var(--file-reader-muted);
 }
 
 .hljs-meta,
 .hljs-subst {
-  color: #8fa6bf;
+  color: var(--file-reader-muted);
 }
 
 .hljs-deletion {
-  color: #ef4444;
+  color: #d39797;
 }
 
 .hljs-emphasis {
