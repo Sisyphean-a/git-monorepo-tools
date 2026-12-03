@@ -1,40 +1,73 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import type { FileChange } from '../domain/types.js';
 import { DiffFileList } from './diff-viewer-modal.js';
-
-const noop = () => {};
 
 function file(id: string): FileChange {
   return { id, status: 'M', path: `src/${id}.ts`, additions: 1, deletions: 1, size: '1 KB', staged: false };
 }
 
-function render(files: FileChange[], emptyMessage = '当前来源没有可显示的变更') {
-  return renderToStaticMarkup(
-    <DiffFileList
-      files={files}
-      loading={false}
-      emptyMessage={emptyMessage}
-      selectedFileId={null}
-      reviewedIds={new Set()}
-      onSelect={noop}
-      onToggleReviewed={noop}
-    />,
-  );
-}
-
-test('空列表仍渲染滚动容器，视口尺寸测量不会因为节点缺失而失效', () => {
-  const html = render([]);
-  const scrollIndex = html.indexOf('overflow-y:auto');
-  assert.ok(scrollIndex >= 0, '空列表必须保留滚动容器，否则高度测量只跑一次就永久失效');
-  assert.ok(html.indexOf('当前来源没有可显示的变更') > scrollIndex, '空状态提示渲染在滚动容器内');
-});
-
-test('文件行按固定行高虚拟化，只有可见窗口渲染', () => {
+test('空列表加载后继续响应视口变化，并能滚到末项而不挂载全部文件', t => {
+  const viewport = { clientHeight: 72, scrollTop: 0 };
+  const frames = new Map<number, FrameRequestCallback>();
+  let frameId = 0;
+  let resize = () => {};
+  const host = {
+    ResizeObserver: class {
+      constructor(private callback: () => void) {}
+      observe() { resize = this.callback; }
+      disconnect() { resize = () => {}; }
+    },
+    requestAnimationFrame: (callback: FrameRequestCallback) => { frames.set(++frameId, callback); return frameId; },
+    cancelAnimationFrame: (id: number) => { frames.delete(id); },
+  };
+  const restorers: Array<() => void> = [];
+  let renderer: ReactTestRenderer | undefined;
+  t.after(() => {
+    try { act(() => renderer?.unmount()); }
+    finally { restorers.reverse().forEach(restore => restore()); }
+  });
+  for (const [key, value] of Object.entries(host)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    restorers.push(() => { if (previous) Object.defineProperty(globalThis, key, previous); else Reflect.deleteProperty(globalThis, key); });
+  }
   const files = Array.from({ length: 105 }, (_, index) => file(`f${index}`));
-  const html = render(files);
-  assert.match(html, /height:3780px/);
-  const rows = (html.match(/aria-label="标记已查看"/g) ?? []).length;
-  assert.ok(rows > 0 && rows < files.length, `渲染窗口应为可见子集，实际 ${rows}`);
+  const paths = new Set(files.map(item => item.path));
+  const selected: string[] = [];
+  const render = (items: FileChange[]) => <DiffFileList files={items} loading={false} emptyMessage="当前来源没有可显示的变更" selectedFileId={null} reviewedIds={new Set()} onSelect={id => selected.push(id)} onToggleReviewed={() => {}} />;
+  const visiblePaths = () => renderer!.root.findAllByType('span').flatMap(node => node.children.filter((child): child is string => typeof child === 'string' && paths.has(child)));
+  // Geometry: 使用实际虚拟占位高度作为滚动边界，不固定行高或 CSS 序列化。
+  const scrollExtent = () => Math.max(...renderer!.root.findAllByType('div').map(node => Number(node.props.style?.height) || 0));
+
+  act(() => { renderer = create(render([]), { createNodeMock: element => element.props.onScroll ? viewport : null }); });
+  assert.match(JSON.stringify(renderer!.toJSON()), /当前来源没有可显示的变更/);
+  act(() => renderer!.update(render(files)));
+  const initialRows = visiblePaths().length;
+  const extent = scrollExtent();
+  assert.ok(initialRows > 0 && initialRows < files.length);
+
+  viewport.clientHeight = 720;
+  act(() => resize());
+  assert.ok(visiblePaths().length > initialRows, '空列表挂载时必须建立测量，后续视口扩大才能展示更多行');
+  assert.equal(scrollExtent(), extent, '视口改变不得丢失文件清单的完整滚动范围');
+  assert.ok(extent > viewport.clientHeight);
+
+  viewport.scrollTop = extent - viewport.clientHeight;
+  act(() => {
+    const scroll = renderer!.root.find(node => typeof node.type === 'string' && typeof node.props.onScroll === 'function');
+    scroll.props.onScroll({ currentTarget: viewport });
+    const callbacks = [...frames.values()];
+    frames.clear();
+    callbacks.forEach(callback => callback(0));
+  });
+  const last = files.at(-1)!;
+  assert.ok(visiblePaths().includes(last.path));
+  assert.ok(!visiblePaths().includes(files[0]!.path));
+  assert.ok(visiblePaths().length < files.length);
+  const lastButton = renderer!.root.findAllByType('button').find(node => node.findAllByType('span').some(span => span.children.includes(last.path)));
+  assert.ok(lastButton);
+  act(() => lastButton.props.onClick());
+  assert.deepEqual(selected, [last.id]);
 });

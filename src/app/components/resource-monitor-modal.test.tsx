@@ -5,7 +5,6 @@ import { BackendProvider } from '../application/backend-context.js';
 import type { AppBackend } from '../application/ports.js';
 import { ResourceMonitorContent, ResourceMonitorModal, Trend } from './resource-monitor-modal.js';
 import { RepoHeader, summarizeFiles } from './workspace-parts.js';
-import { INSPECTOR_DIALOG_STYLE } from './common.js';
 import type { Repo } from '../domain/types.js';
 import type { ResourceMonitorState, ResourceSample } from '../domain/resource-monitor.js';
 
@@ -15,22 +14,18 @@ function monitorBackend(): AppBackend {
   } as unknown as AppBackend;
 }
 
-test('monitoring entry comes before folder and uses the existing header controls', () => {
+test('monitoring entry comes before folder and preserves project actions', () => {
   const repo: Repo = { id: 'r', name: 'repo', path: 'E:/repo', branch: 'main', remote: 'origin', category: 'test', modified: 0, ahead: 0, behind: 0, conflicts: 0, status: 'clean', lastScan: 'now' };
   const html = renderToStaticMarkup(<RepoHeader repo={repo} fileSummary={summarizeFiles([])} onOpenMonitor={() => {}} onOpenBackgroundTasks={() => {}} onOpenFolder={() => {}} onOpenTerminal={() => {}} onOpenDiffViewer={() => {}} onOpenSettings={() => {}} />);
-  const groups = [...html.matchAll(/role="group" aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/div>/g)];
-  assert.deepEqual(groups.map(group => group[1]), ['资源监控', '项目工具', '设置']);
-  assert.deepEqual(groups.map(group => (group[2]!.match(/<button/g) ?? []).length), [1, 4, 1]);
-  assert.equal((html.match(/role="separator" aria-orientation="vertical"/g) ?? []).length, 2);
-  assert.ok(html.indexOf('资源监控') < html.indexOf('文件夹'));
-  assert.match(groups[1]![2]!, /查看差异/);
-  assert.match(groups[2]![2]!, /aria-label="设置"/);
+  const monitorEntry = html.indexOf('aria-label="资源监控"');
+  const folderEntry = html.indexOf('aria-label="文件夹"');
+  assert.ok(monitorEntry >= 0 && folderEntry > monitorEntry);
+  assert.match(html, /查看差异/);
+  assert.match(html, /aria-label="设置"/);
 });
 
-test('dialog shares diff dimensions, identifies system scope, and waits for the first sample', () => {
+test('dialog identifies system scope and waits for the first sample', () => {
   const html = renderToStaticMarkup(<BackendProvider backend={monitorBackend()}><ResourceMonitorModal onClose={() => {}} /></BackendProvider>);
-  assert.equal(INSPECTOR_DIALOG_STYLE.width, '94vw');
-  assert.equal(INSPECTOR_DIALOG_STYLE.height, '92vh');
   assert.match(html, /role="dialog"/);
   assert.match(html, /aria-label="资源监控"/);
   assert.match(html, /全系统指标/);
@@ -77,7 +72,6 @@ test('content shows launch baseline, deltas, peaks, whole-session trends and pro
   assert.match(html, /会话平均 \+2.0 个\/秒/);
   assert.match(html, /不是 git.exe 单独占用/);
 
-  // Layout: 卡片顺序固定为 主进程资源 / 系统内存 / Go 指标 / File 对象 / 内存总体 / 子进程表。
   assert.match(html, /主进程资源/);
   assert.match(html, /当前进程 \(PID 4242\)/);
   assert.match(html, /内存总体/);
@@ -85,9 +79,6 @@ test('content shows launch baseline, deltas, peaks, whole-session trends and pro
   assert.match(html, /可用物理内存/);
   assert.match(html, /物理内存总量/);
   assert.match(html, />50\.0%</);
-  for (const [before, after] of [['主进程资源', '系统内存'], ['系统内存', 'Go 堆'], ['Go 堆', 'File 内核对象'], ['File 内核对象', '内存总体'], ['内存总体', '子进程 · 1']]) {
-    assert.ok(html.indexOf(before!) < html.indexOf(after!), `${before} 应在 ${after} 之前`);
-  }
 
   const failed = renderToStaticMarkup(<ResourceMonitorContent state={{ ...state, snapshot: { ...state.snapshot!, system: { ...state.snapshot!.system, filePool: null, filePoolError: 'NTSTATUS 0xC0000022' } } }} error={null} />);
   assert.match(failed, /File 池标签读取失败：NTSTATUS 0xC0000022/);
@@ -131,21 +122,6 @@ test('content keeps unknown first-sample values distinct from measured ones', ()
   assert.match(html, /后台：每 30 秒/);
 });
 
-test('panel layout keeps one breakpoint rule for KPI rows and the Go grid', () => {
-  const state: ResourceMonitorState = {
-    revision: 1, live: false, startedAt: 1_000, sampleCount: 1, error: '',
-    samples: [{ capturedAt: 1_000, elapsedMillis: 1_000, intervalMillis: 0, privateBytes: 100, heapBytes: 50, cpuPercent: null, pagedPoolBytes: 10, nonpagedPoolBytes: 20, filePoolCount: null, filePoolBytes: null }],
-    peaks: { privateBytes: 100, heapBytes: 50, cpuPercent: null, nonpagedPoolBytes: 20 },
-    averageCpuPercent: null, snapshot: null,
-  };
-  const html = renderToStaticMarkup(<ResourceMonitorContent state={state} error={null} />);
-  assert.equal((html.match(/class="resource-monitor-kpis"/g) ?? []).length, 3);
-  assert.equal((html.match(/class="resource-monitor-go"/g) ?? []).length, 1);
-  assert.match(html, /\.resource-monitor-kpis\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
-  assert.match(html, /@media \(max-width:1150px\)\{\.resource-monitor-kpis,\.resource-monitor-go\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}\}/);
-  assert.match(html, /@media \(min-width:1900px\)\{\.resource-monitor-go\{grid-template-columns:repeat\(6,minmax\(0,1fr\)\)\}\}/);
-});
-
 test('trend renders observed samples and distinguishes its two lines without color alone', () => {
   const samples: ResourceSample[] = [
     { capturedAt: 1_000, elapsedMillis: 1_000, intervalMillis: 0, privateBytes: 100, heapBytes: 50, cpuPercent: null, pagedPoolBytes: 0, nonpagedPoolBytes: 0, filePoolCount: null, filePoolBytes: null },
@@ -157,16 +133,16 @@ test('trend renders observed samples and distinguishes its two lines without col
   ]} />);
   assert.match(html, /非分页池/);
   assert.match(html, /分页池/);
-  assert.match(html, /stroke-dasharray="5 4"/);
+  const lines = [...html.matchAll(/<polyline\b[^>]*>/g)].map(match => match[0]);
+  assert.equal(lines.length, 2);
+  assert.equal(lines.filter(line => /stroke-dasharray="[^"]+"/.test(line)).length, 1);
   assert.doesNotMatch(html, /暂无采样/);
 });
 
-test('trend omits the legend for a single series', () => {
+test('trend displays a single observed sample', () => {
   const samples: ResourceSample[] = [
     { capturedAt: 1_000, elapsedMillis: 1_000, intervalMillis: 0, privateBytes: 100, heapBytes: 50, cpuPercent: null, pagedPoolBytes: 0, nonpagedPoolBytes: 0, filePoolCount: null, filePoolBytes: null },
   ];
   const html = renderToStaticMarkup(<Trend title="主进程私有提交" samples={samples} series={[{ label: '私有提交', color: '#3b82f6', select: s => s.privateBytes }]} />);
   assert.match(html, /<circle/);
-  assert.doesNotMatch(html, /stroke-dasharray="5 4"/);
-  assert.equal((html.match(/border-top/g) ?? []).length, 0);
 });

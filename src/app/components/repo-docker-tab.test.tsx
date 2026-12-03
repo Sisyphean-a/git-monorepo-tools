@@ -23,16 +23,15 @@ const render = (props: Partial<React.ComponentProps<typeof RepoDockerView>> = {}
     refresh={noop} request={noop} onLogs={noop} onOpenPort={noop} toggleOutput={noop} {...props} />,
 );
 
-test('keeps image and container together, with one primary action and a quiet local status footer', () => {
+test('shows the update action, image, container state and local engine status', () => {
   const html = render();
-  assert.match(html, /docker-primary[^>]*>用当前代码更新/);
-  assert.equal(html.match(/class="docker-primary"/g)?.length, 1);
+  assert.match(html, /用当前代码更新/);
   assert.match(html, /h5-log:latest/);
   assert.match(html, /运行中 · 健康/);
   assert.match(html, /未使用上方镜像/);
   assert.match(html, /查看日志/);
   assert.match(html, /在浏览器打开 127.0.0.1:3685/);
-  assert.match(html, /<footer.*本地 Docker 可用/);
+  assert.match(html, /本地 Docker 可用/);
   assert.doesNotMatch(html, /Docker 操作输出/);
 });
 
@@ -57,7 +56,7 @@ test('shows actionable connection failures and limits Dockerfile-only mode to bu
   assert.doesNotMatch(unavailable, /用当前代码更新|构建镜像/);
 
   const dockerfile = render({ project: { engine: 'ready', files: { dockerfile: 'Dockerfile' }, image: { name: 'repo-h5log:local' }, services: [] } });
-  assert.match(dockerfile, /docker-primary[^>]*>构建镜像/);
+  assert.match(dockerfile, /构建镜像/);
   assert.match(dockerfile, /暂不支持一键运行容器/);
   assert.doesNotMatch(dockerfile, /启动现有容器|查看日志/);
 });

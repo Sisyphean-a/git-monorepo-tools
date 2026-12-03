@@ -6,7 +6,6 @@ import {
   isMarkdownPath,
   languageByExtension,
   languageForPath,
-  maxPreviewRenderBytes,
 } from './file-preview-kind.js';
 
 test('markdown extensions are recognized regardless of the directory', () => {
@@ -65,11 +64,6 @@ test('unknown, hidden and extensionless files stay plain text', () => {
   assert.equal(detectPreviewKind('assets/logo.png'), 'text');
   assert.equal(languageForPath('LICENSE'), null);
   assert.equal(languageForPath('.unknown'), null);
-});
-
-test('render limit stays below the backend preview cap', () => {
-  assert.ok(maxPreviewRenderBytes > 0);
-  assert.ok(maxPreviewRenderBytes < 1024 * 1024);
 });
 
 // 约束：映射表里的语言 id 必须真的被 highlight.js common 注册，否则高亮会静默退化成纯文本。

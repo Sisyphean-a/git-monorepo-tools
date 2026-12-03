@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFileBrowserSession } from './file-browser-session.js';
 import type { FilePreviewRenderer } from './file-renderer.js';
-import { maxPreviewRenderBytes } from './file-preview-kind.js';
 import { DEFAULT_SETTINGS } from '../../infrastructure/settings-store.js';
 import type { RepoFileContent, RepoTreeEntry } from '../../domain/types.js';
 
@@ -145,14 +144,24 @@ test('refresh keeps the visible tree and preview while checking for external cha
   assert.equal(f.counts().renders, counts.renders + 1);
 });
 
-test('large files skip the renderer and rendering failures preserve readable content with a distinct notice', async () => {
+test('preview renders through 256 KiB and preserves larger files as plain text without loading the renderer', async () => {
+  for (const size of [256 * 1024 - 1, 256 * 1024, 256 * 1024 + 1]) {
+    const f = fixture();
+    const input = file('boundary.ts', 'v1', 'x'.repeat(size));
+    f.options.backend.readRepoFile = async () => input;
+    await f.session.loadFile(input.path, true);
+    const state = f.session.readState();
+    const shouldRender = size <= 256 * 1024;
+    assert.ok(state.fileState.status === 'loaded' && state.fileState.file.content === input.content);
+    assert.equal(f.counts().rendererLoads, shouldRender ? 1 : 0);
+    assert.equal(f.counts().renders, shouldRender ? 1 : 0);
+    assert.equal(state.renderedFile !== null, shouldRender);
+    assert.equal(state.renderNotice, shouldRender ? null : '文件较大，已关闭高亮与预览渲染');
+  }
+});
+
+test('rendering failures preserve readable content with a distinct notice', async () => {
   const f = fixture();
-  const large = { ...file('large.ts'), size: maxPreviewRenderBytes + 1 };
-  f.options.backend.readRepoFile = async () => large;
-  await f.session.loadFile('large.ts', true);
-  assert.equal(f.counts().rendererLoads, 0);
-  assert.deepEqual(f.session.readState().fileState, { status: 'loaded', file: large });
-  assert.equal(f.session.readState().renderNotice, '文件较大，已关闭高亮与预览渲染');
   f.options.backend.readRepoFile = async () => file('README.md');
   f.options.loadRenderer = async () => { throw 'renderer failed'; };
   await f.session.loadFile('README.md', true);

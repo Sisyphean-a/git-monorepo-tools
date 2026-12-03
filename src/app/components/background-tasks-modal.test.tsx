@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { BackgroundTasksModal } from './background-tasks-modal.js';
 import { RepoHeader, summarizeFiles } from './workspace-parts.js';
 import { DEFAULT_SETTINGS } from '../infrastructure/settings-store.js';
@@ -35,20 +36,48 @@ test('dialog exposes empty state and explicit resource and lifecycle boundaries'
   assert.doesNotMatch(html, /xterm/);
 });
 
-test('dialog defaults to all project tasks without starting configured commands', () => {
+test('dialog defaults to all project tasks', () => {
   const settings = { ...DEFAULT_SETTINGS, backgroundTasks: {
     A: [{ id: 'dev', name: '开发 A', command: 'npm run dev', workDir: '.' }],
     B: [{ id: 'dev', name: '开发 B', command: 'npm start', workDir: '.' }],
   } };
-  let starts = 0;
-  const html = renderToStaticMarkup(<BackendProvider backend={{} as AppBackend}><BackgroundTasksModal repo={repo} repos={[repo, otherRepo]} settings={settings} controller={{ ...controller, start: async () => { starts++; return true; } }} onSave={() => {}} onClose={() => {}} /></BackendProvider>);
+  const html = renderToStaticMarkup(<BackgroundTasksModal repo={repo} repos={[repo, otherRepo]} settings={settings} controller={controller} onSave={() => {}} onClose={() => {}} />);
   assert.match(html, /<option value="all" selected="">全部任务<\/option>/);
   assert.match(html, /开发 A/);
   assert.match(html, /开发 B/);
   assert.match(html, /repo A · npm run dev/);
   assert.match(html, /repo B · npm start/);
   assert.match(html, /任务尚未启动/);
-  assert.equal(starts, 0);
+});
+
+test('configured tasks start only after an explicit action, not on dialog mount', async t => {
+  const media = Object.assign(new EventTarget(), { matches: false });
+  const host = {
+    window: Object.assign(new EventTarget(), { matchMedia: () => media }),
+    document: { activeElement: null },
+    HTMLElement: class {},
+  };
+  const restorers: Array<() => void> = [];
+  let renderer: ReactTestRenderer | undefined;
+  t.after(async () => {
+    try { await act(async () => renderer?.unmount()); }
+    finally { restorers.reverse().forEach(restore => restore()); }
+  });
+  for (const [key, value] of Object.entries(host)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    restorers.push(() => { if (previous) Object.defineProperty(globalThis, key, previous); else Reflect.deleteProperty(globalThis, key); });
+  }
+  const settings = { ...DEFAULT_SETTINGS, backgroundTasks: {
+    A: [{ id: 'dev', name: '开发 A', command: 'npm run dev', workDir: '.' }],
+  } };
+  const starts: unknown[] = [];
+  await act(async () => {
+    renderer = create(<BackgroundTasksModal repo={repo} repos={[repo]} settings={settings} controller={{ ...controller, start: async request => { starts.push(request); return true; } }} onSave={() => {}} onClose={() => {}} />);
+  });
+  assert.deepEqual(starts, []);
+  await act(async () => { renderer!.root.findByProps({ 'aria-label': '启动 开发 A' }).props.onClick(); });
+  assert.deepEqual(starts, [{ taskId: 'dev', repoId: repo.id, repoName: repo.name, repoPath: repo.path, name: '开发 A', command: 'npm run dev', workDir: '.' }]);
 });
 
 test('all tasks remain visible without a current project and preserve sessions outside discovery', () => {
