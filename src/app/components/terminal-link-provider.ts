@@ -19,7 +19,10 @@ export interface TerminalLinkOpener {
 const urlPattern = /https?:\/\/[^\s<>"'`]+/gi;
 const fileURLPattern = /file:\/\/(?:localhost)?\/[^\s<>"'`]+/gi;
 const windowsPathPattern = /(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s\\/:*?"<>|]*(?:[\\/][^\s\\/:*?"<>|]*)*/g;
-const trailingPunctuationPattern = /[),.;:!?\]}]+$/;
+const trailingPunctuationPattern = /[.,;:!?]+$/;
+const quotePairs = new Map([
+  ['"', '"'], ["'", "'"], ['`', '`'], ['“', '”'], ['‘', '’'],
+]);
 
 export function findTerminalLinkCandidates(text: string): readonly TerminalLinkCandidate[] {
   const candidates = [
@@ -44,14 +47,16 @@ function findPatternMatches(
   targetFromText: (value: string) => TerminalLinkTarget | null,
 ): TerminalLinkCandidate[] {
   const matches: TerminalLinkCandidate[] = [];
-  for (const match of text.matchAll(pattern)) {
-    const original = match[0];
-    const linkText = trimTerminalPunctuation(original);
+  const scanner = new RegExp(pattern);
+  let match: RegExpExecArray | null;
+  while ((match = scanner.exec(text)) !== null) {
+    const linkText = readLinkText(text, match.index, match[0], pattern === windowsPathPattern);
+    // Rule：边界缩短或引号扩展后，从实际文本末端继续，避免吞掉相邻链接。
+    scanner.lastIndex = match.index + Math.max(linkText.length, 1);
     const target = targetFromText(linkText);
     if (
       !target
       || linkText.length === 0
-      || match.index === undefined
       || (target.type === 'local-path' && isEmbeddedInFileURL(text, match.index))
     ) {
       continue;
@@ -66,26 +71,46 @@ function findPatternMatches(
   return matches;
 }
 
-function trimTerminalPunctuation(value: string) {
-  let trimmed = value;
-  while (trailingPunctuationPattern.test(trimmed)) {
-    const character = trimmed.at(-1);
-    if (!character || hasMatchingOpeningDelimiter(trimmed.slice(0, -1), character)) {
-      break;
-    }
-    trimmed = trimmed.slice(0, -1);
+function readLinkText(text: string, start: number, matchedText: string, isWindowsPath: boolean) {
+  const closingQuote = quotePairs.get(text.charAt(start - 1));
+  if (closingQuote) {
+    const end = text.indexOf(closingQuote, start);
+    // Rule：完整引号明确路径边界，内部空格、括号和标点均按字面保留。
+    if (end !== -1) return text.slice(start, end);
   }
-  return trimmed;
+  if (isWindowsPath) {
+    // Rule：仅识别文件扩展名后的编译器“(行,列):”语法，普通数字括号仍是文件名。
+    const position = matchedText.lastIndexOf('(');
+    if (position !== -1) {
+      const path = matchedText.slice(0, position);
+      if (/\.[^\\/().\s]+$/.test(path)
+        && /^\(\d+(?:,[ \t]*\d+)?\):(?=\s|$)/.test(text.slice(start + position))) {
+        matchedText = path;
+      }
+    }
+  }
+  return trimTerminalPunctuation(matchedText);
 }
 
-function hasMatchingOpeningDelimiter(value: string, closingDelimiter: string) {
-  const openingDelimiter = closingDelimiter === ')' ? '('
-    : closingDelimiter === ']' ? '['
-      : closingDelimiter === '}' ? '{'
-        : null;
-  if (!openingDelimiter) return false;
-  return [...value].filter(character => character === openingDelimiter).length
-    > [...value].filter(character => character === closingDelimiter).length;
+function trimTerminalPunctuation(value: string) {
+  const expectedClosings: string[] = [];
+  let end = value.length;
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value.charAt(index);
+    const openingIndex = '([{（【「『'.indexOf(character);
+    if ('，。；：！？、'.includes(character)) {
+      end = index;
+      break;
+    }
+    if (openingIndex !== -1) {
+      expectedClosings.push(')]}）】」』'.charAt(openingIndex));
+    } else if (')]}）】」』'.includes(character) && expectedClosings.pop() !== character) {
+      // Rule：未配对的右括号属于外层文本，后续说明也不属于链接。
+      end = index;
+      break;
+    }
+  }
+  return value.slice(0, end).replace(trailingPunctuationPattern, '');
 }
 
 function isEmbeddedInFileURL(text: string, start: number) {
@@ -129,7 +154,7 @@ function targetFromFileURL(value: string): TerminalLinkTarget | null {
 }
 
 function targetFromWindowsPath(value: string): TerminalLinkTarget | null {
-  return /^[A-Za-z]:[\\/]/.test(value) ? { type: 'local-path', value } : null;
+  return /^[A-Za-z]:[\\/][^:*?"<>|\r\n]*$/.test(value) ? { type: 'local-path', value } : null;
 }
 
 export function createTerminalLinkProvider(
@@ -144,9 +169,10 @@ export function createTerminalLinkProvider(
         callback(undefined);
         return;
       }
-      const line = readBufferLine(bufferLine);
+      const line = readLogicalBufferLine(terminal, bufferLineNumber);
       const links = findTerminalLinkCandidates(line.text)
-        .map(candidate => toTerminalLink(candidate, bufferLineNumber, line.columns, opener, notify));
+        .map(candidate => toTerminalLink(candidate, line.lines, opener, notify))
+        .filter(link => link.range.start.y <= bufferLineNumber && link.range.end.y >= bufferLineNumber);
       callback(links.length > 0 ? links : undefined);
     },
   };
@@ -157,24 +183,47 @@ type BufferLineText = {
   columns: readonly number[];
 };
 
-function readBufferLine(line: IBufferLine): BufferLineText {
+type LogicalLinePart = BufferLineText & { offset: number; number: number };
+
+function readLogicalBufferLine(terminal: Terminal, bufferLineNumber: number) {
+  const buffer = terminal.buffer.active;
+  let first = bufferLineNumber - 1;
+  while (first > 0 && buffer.getLine(first)?.isWrapped) first -= 1;
+
   let text = '';
+  const lines: LogicalLinePart[] = [];
+  for (let index = first; ; index += 1) {
+    const line = buffer.getLine(index);
+    if (!line) break;
+    const hasWrappedNext = buffer.getLine(index + 1)?.isWrapped === true;
+    const part = readBufferLine(line, hasWrappedNext);
+    lines.push({ ...part, offset: text.length, number: index + 1 });
+    text += part.text;
+    if (!hasWrappedNext) break;
+  }
+  return { text, lines };
+}
+
+function readBufferLine(line: IBufferLine, preserveTrailingSpaces: boolean): BufferLineText {
+  let text = '';
+  let contentEnd = 0;
   const columns: number[] = [];
   for (let column = 0; column < line.length; column += 1) {
     const cell = line.getCell(column);
-    if (!cell) continue;
-    const chars = cell.getChars();
-    const width = cell.getWidth();
-    if (chars) {
-      for (let index = 0; index < chars.length; index += 1) {
-        columns[text.length + index] = column;
-      }
-      text += chars;
-      columns[text.length] = column + Math.max(width, 1);
+    if (!cell || cell.getWidth() === 0) continue;
+    const content = cell.getChars();
+    const chars = content || ' ';
+    for (let index = 0; index < chars.length; index += 1) {
+      columns[text.length + index] = column;
     }
+    text += chars;
+    columns[text.length] = column + cell.getWidth();
+    if (content) contentEnd = text.length;
   }
 
-  const trimmedText = text.trimEnd();
+  // Rule：软折行保留实际空格；空单元格尾部只是填充，不拼进下一行。
+  const content = text.slice(0, contentEnd);
+  const trimmedText = preserveTrailingSpaces ? content : content.trimEnd();
   return {
     text: trimmedText,
     columns: columns.slice(0, trimmedText.length + 1),
@@ -183,16 +232,17 @@ function readBufferLine(line: IBufferLine): BufferLineText {
 
 function toTerminalLink(
   candidate: TerminalLinkCandidate,
-  bufferLineNumber: number,
-  columns: readonly number[],
+  lines: readonly LogicalLinePart[],
   opener: TerminalLinkOpener,
   notify: (message: string) => void,
 ): ILink {
+  const first = lines.find(line => candidate.start >= line.offset && candidate.start < line.offset + line.text.length)!;
+  const last = lines.find(line => candidate.end > line.offset && candidate.end <= line.offset + line.text.length)!;
   return {
     text: candidate.text,
     range: {
-      start: { x: (columns[candidate.start] ?? candidate.start) + 1, y: bufferLineNumber },
-      end: { x: columns[candidate.end] ?? candidate.end, y: bufferLineNumber },
+      start: { x: first.columns[candidate.start - first.offset]! + 1, y: first.number },
+      end: { x: last.columns[candidate.end - last.offset]!, y: last.number },
     },
     decorations: {
       pointerCursor: true,
