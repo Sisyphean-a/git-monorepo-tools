@@ -43,6 +43,7 @@ interface RepoTerminalSurfaceProps {
   rightClickCopyPaste: boolean;
   createIndependentSession?: boolean;
   closeRequested?: boolean;
+  retainedByWorkspace?: boolean;
   onContentChange?: (hasContent: boolean) => void;
   onClosed?: (error?: unknown) => void;
 }
@@ -53,6 +54,7 @@ export function RepoTerminalSurface({
   rightClickCopyPaste,
   createIndependentSession = false,
   closeRequested = false,
+  retainedByWorkspace,
   onContentChange,
   onClosed,
 }: RepoTerminalSurfaceProps) {
@@ -693,6 +695,17 @@ export function RepoTerminalSurface({
         terminal={terminalRef.current}
         entries={inputTrace}
         protocol={protocolSnapshot}
+        retention={inputInspectorOpen ? JSON.stringify({
+          sessionId: surfaceSession.getSession()?.sessionId ?? null,
+          workspaceState: terminalWorkspace.getSnapshot()[repo.id] ?? 'idle',
+          active,
+          independent: createIndependentSession,
+          closeRequested,
+          closeStarted: closeRequestedRef.current,
+          retainedByWorkspace: retainedByWorkspace ?? null,
+          publishedHasContent: hasContentRef.current,
+          ...commandTrackerRef.current.getRetentionState(),
+        }, null, 2) : ''}
         onClear={clearInputTrace}
         onClose={() => {
           inputInspectorOpenRef.current = false;

@@ -10,6 +10,7 @@ interface TerminalInputInspectorModalProps {
   terminal: Terminal | null;
   entries: readonly TerminalInputTraceEntry[];
   protocol: TerminalProtocolSnapshot;
+  retention: string;
   onClear: () => void;
   onClose: () => void;
   onTrace: (stage: TerminalInputTraceStage, detail: string, data?: string) => void;
@@ -21,6 +22,7 @@ export function TerminalInputInspectorModal({
   terminal,
   entries,
   protocol,
+  retention,
   onClear,
   onClose,
   onTrace,
@@ -114,7 +116,7 @@ export function TerminalInputInspectorModal({
   const traceContent = entries.length > 0
     ? entries.map(formatTerminalInputTrace).join('\n')
     : '等待真实终端输入...';
-  const content = `${formatTerminalProtocolSnapshot(protocol)}\n\n滚轮观测：只记录进入 xterm DOM 的 wheel 事件。\n\n输入链路：\n${traceContent}`;
+  const content = `会话保留判定（只含标记和长度，不含输入正文）：\n${retention}\n\n${formatTerminalProtocolSnapshot(protocol)}\n\n滚轮观测：只记录进入 xterm DOM 的 wheel 事件。\n\n输入链路：\n${traceContent}`;
 
   const copyTrace = () => {
     navigator.clipboard.writeText(content).catch(error => console.error('复制终端输入观测失败', error));

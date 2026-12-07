@@ -17,6 +17,18 @@ export class TerminalCommandTracker {
     return this.pendingInputs > 0 || this.composing || this.pendingComposition !== null || this.hasInputContent;
   }
 
+  getRetentionState() {
+    return {
+      hasContent: this.hasContent,
+      draftLength: this.line.length,
+      submittedCommand: this.submittedCommand,
+      uncertainLine: this.uncertainLine,
+      pendingInputs: this.pendingInputs,
+      composing: this.composing,
+      pendingCompositionLength: this.pendingComposition?.length ?? 0,
+    };
+  }
+
   beginComposition() {
     this.composing = true;
     this.pendingComposition = null;

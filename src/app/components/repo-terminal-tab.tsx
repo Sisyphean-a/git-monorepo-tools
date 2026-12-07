@@ -105,6 +105,7 @@ export function RepoTerminalTab({ repoDetails, activeRepoId, visible, rightClick
           active={visible && repo.id === activeRepoId}
           rightClickCopyPaste={rightClickCopyPaste}
           closeRequested={autoClosingRepoIds.has(repo.id) || closedDefaultTerminalRepoIds.has(repo.id)}
+          retainedByWorkspace={contentfulRepoIds.has(repo.id)}
           onContentChange={hasContent => handleContentChange(repo.id, hasContent)}
           onClosed={error => handleTerminalClosed(repo.id, error)}
         />
