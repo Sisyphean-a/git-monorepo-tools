@@ -3,6 +3,7 @@ import { C } from '../theme';
 import type { RepoDetail } from '../domain/types';
 import { RepoTerminalSurface } from './repo-terminal-surface';
 import { collectEmptyTerminalClosures, retainExistingRepoIds, retainExistingRepoIdSet } from '../features/terminal/terminal-repo-state';
+import { useIndependentTerminalSurface } from '../features/terminal/terminal-workspace';
 
 interface RepoTerminalTabProps {
   repoDetails: Record<string, RepoDetail>;
@@ -16,14 +17,28 @@ interface RepoTerminalTabProps {
 interface IndependentTerminalTabProps {
   repo: RepoDetail;
   visible: boolean;
+  autoReclaim: boolean;
   rightClickCopyPaste: boolean;
   onError: (error: unknown, fallback: string) => void;
 }
 
-export function IndependentTerminalTab({ repo, visible, rightClickCopyPaste, onError }: IndependentTerminalTabProps) {
-  return <RepoTerminalSurface repo={repo} active={visible} rightClickCopyPaste={rightClickCopyPaste} createIndependentSession onClosed={error => {
-    if (error !== undefined) onError(error, `关闭独立终端失败：${repo.name}`);
-  }} />;
+export function IndependentTerminalTab({ repo, visible, autoReclaim, rightClickCopyPaste, onError }: IndependentTerminalTabProps) {
+  const surface = useIndependentTerminalSurface(visible, autoReclaim);
+  if (!surface.mounted) return null;
+
+  return <RepoTerminalSurface
+    repo={repo}
+    active={visible && !surface.closeRequested}
+    rightClickCopyPaste={rightClickCopyPaste}
+    createIndependentSession
+    closeRequested={surface.closeRequested}
+    retainedByWorkspace={surface.hasContent}
+    onContentChange={surface.setHasContent}
+    onClosed={error => {
+      if (error !== undefined) onError(error, `关闭终端失败：${repo.name}`);
+      if (surface.closeRequested) surface.onClosed();
+    }}
+  />;
 }
 
 export function RepoTerminalTab({ repoDetails, activeRepoId, visible, rightClickCopyPaste, closedDefaultTerminalRepoIds, onError }: RepoTerminalTabProps) {

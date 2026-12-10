@@ -182,6 +182,7 @@ export function Workspace({
     repoIndependentTerminals,
     defaultTerminalVisible,
     terminalTabsClosable,
+    autoReclaimIndependentIds,
     closedDefaultTerminalRepoIds,
     selectMainTab,
     openIndependentTerminal,
@@ -433,7 +434,7 @@ export function Workspace({
             <RepoTerminalTab repoDetails={repoDetails} activeRepoId={repo.id} visible={!isChecking && mainTab === 'terminal'} closedDefaultTerminalRepoIds={closedDefaultTerminalRepoIds} rightClickCopyPaste={settings.terminalOperations.rightClickCopyPaste} onError={onError} />
             {independentTerminals.map(tab => {
               const terminalRepo = repoDetails[tab.repoId];
-              return terminalRepo ? <IndependentTerminalTab key={tab.id} repo={terminalRepo} visible={!isChecking && tab.repoId === repo.id && mainTab === tab.id} rightClickCopyPaste={settings.terminalOperations.rightClickCopyPaste} onError={onError} /> : null;
+              return terminalRepo ? <IndependentTerminalTab key={tab.id} repo={terminalRepo} visible={!isChecking && tab.repoId === repo.id && mainTab === tab.id} autoReclaim={autoReclaimIndependentIds.has(tab.id)} rightClickCopyPaste={settings.terminalOperations.rightClickCopyPaste} onError={onError} /> : null;
             })}
           </Suspense>
         )}

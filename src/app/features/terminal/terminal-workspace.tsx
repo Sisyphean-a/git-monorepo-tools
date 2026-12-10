@@ -640,6 +640,15 @@ export function useTerminalWorkspaceTabs(repoDetails: Record<string, RepoDetail>
   const defaultTerminalVisible = !closedDefaultTerminalRepoIds.has(activeRepoId);
   const repoIndependentTerminals = getIndependentTerminalsForRepo(independentTerminals, activeRepoId);
   const terminalTabIds = getTerminalTabIds(defaultTerminalVisible, repoIndependentTerminals);
+  const autoReclaimIndependentIds = useMemo(() => {
+    const byRepo = new Map<string, IndependentTerminalTabId | null>();
+    for (const tab of independentTerminals) {
+      if (closedDefaultTerminalRepoIds.has(tab.repoId)) {
+        byRepo.set(tab.repoId, byRepo.has(tab.repoId) ? null : tab.id);
+      }
+    }
+    return new Set([...byRepo.values()].filter(id => id !== null));
+  }, [closedDefaultTerminalRepoIds, independentTerminals]);
 
   useEffect(() => {
     if (mainTab === 'terminal' || independentTerminals.some(tab => tab.id === mainTab)) {
@@ -704,12 +713,30 @@ export function useTerminalWorkspaceTabs(repoDetails: Record<string, RepoDetail>
     repoIndependentTerminals,
     defaultTerminalVisible,
     terminalTabsClosable: terminalTabIds.length > 1,
+    autoReclaimIndependentIds,
     closedDefaultTerminalRepoIds,
     selectMainTab,
     openIndependentTerminal,
     closeDefaultTerminal,
     closeIndependentTerminal,
   };
+}
+
+export function useIndependentTerminalSurface(visible: boolean, autoReclaim: boolean) {
+  const [phase, setPhase] = useState<'idle' | 'open' | 'closing'>(visible ? 'open' : 'idle');
+  const [hasContent, setHasContent] = useState(false);
+
+  useEffect(() => {
+    if (phase === 'idle' && visible) setPhase('open');
+    if (phase === 'open' && !visible && autoReclaim && !hasContent) setPhase('closing');
+  }, [phase, visible, autoReclaim, hasContent]);
+
+  // Guarantee: 回收期间保留旧表面直至真正关闭；快速切回时也不提前启动新会话。
+  const onClosed = () => {
+    setHasContent(false);
+    setPhase('idle');
+  };
+  return { mounted: phase !== 'idle', closeRequested: phase === 'closing', hasContent, setHasContent, onClosed };
 }
 
 export function getIndependentTerminalsForRepo(
