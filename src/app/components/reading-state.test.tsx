@@ -127,6 +127,7 @@ test('Workspace keeps the Docker component mounted across actual main-tab switch
   const backend: AppBackend = {
     ...wailsAppBackend,
     onEvent: () => () => {},
+    recordTerminalDiagnostic: async () => {},
     setReadActivity: async () => {},
     getDockerProject: async () => project,
     getDockerOperation: async () => null,

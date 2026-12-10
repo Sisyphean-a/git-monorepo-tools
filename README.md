@@ -29,3 +29,20 @@
 
 - Wails 桌面构建：`npm run build`
 - Web 构建：`npm run web:build`
+
+## 现场排障（Windows）
+
+用同一个正式版，不必切换诊断版。问题出现后尽量保持应用打开，不刷新、不重启。
+
+- **页面卡顿、显示不全：**让应用窗口获得焦点，按 `Ctrl+Shift+F12`。用 DevTools 的 Elements 检查布局，或用 Performance 录制仍在发生的卡顿。不启动浏览器远程调试端口。
+- **后台操作慢、一直不结束：**先在 PowerShell 查本次启动的诊断地址，再取 goroutine 栈。多开时对照日志中的 `pid` 选择对应实例。
+
+  ```powershell
+  $log = "$env:LOCALAPPDATA\git-monorepo-tools\logs\terminal.jsonl"
+  $entry = Select-String -Path $log -SimpleMatch '"event":"app.diagnostics.start"' | Select-Object -Last 1
+  $base = ($entry.Line | ConvertFrom-Json).localDiagnosticUrl
+  curl.exe --fail "$base/debug/pprof/goroutine"
+  ```
+
+  需要 CPU 或内存时，将路径换成 `/debug/pprof/profile`（固定采样 5 秒）或 `/debug/pprof/heap`，用 `curl.exe --output` 保存采样，再用 `go tool pprof` 分析。如果日志没有地址，检查对应记录的 `error`；如果地址已过期，找当前实例的启动记录。
+- **问题已经消失：**查看同目录的终端滚动日志（`terminal.jsonl`、`.1`、`.2`）。实时采样不能还原未记录的历史。

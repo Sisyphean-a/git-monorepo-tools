@@ -21,6 +21,7 @@ import {
   refreshRepo,
   readClipboardImagePath,
   readClipboardText,
+  recordTerminalDiagnostic,
   resizeTerminal,
   restartTerminalSession,
   revealInExplorer,
@@ -31,6 +32,26 @@ import {
 } from './wails-client.js';
 import { DEFAULT_SETTINGS } from './settings-store.js';
 import type { AppSettings } from '../domain/types.js';
+
+test('terminal diagnostics use the production binding and preserve logging failures', async () => {
+  const originalWindow = globalThis.window;
+  const event = { event: 'view.leave' as const, sessionId: 'term-a', observedAt: 1, sequence: 1 };
+  const received: unknown[] = [];
+  let record: ((event: unknown) => Promise<void>) | undefined = async value => { received.push(value); };
+  const bindings = new Proxy({}, { get: (_, key) => key === 'RecordTerminalDiagnostic' ? record : async () => undefined });
+  globalThis.window = { go: { main: { App: bindings } } } as unknown as Window & typeof globalThis;
+  try {
+    await recordTerminalDiagnostic(event);
+    assert.deepEqual(received, [event]);
+    const failure = new Error('log is not writable');
+    record = async () => { throw failure; };
+    await assert.rejects(recordTerminalDiagnostic(event), error => error === failure);
+    record = undefined;
+    await assert.rejects(recordTerminalDiagnostic(event), /终端诊断日志绑定不可用/);
+  } finally {
+    globalThis.window = originalWindow;
+  }
+});
 
 test('fetchSnapshot can opt into remote refresh after page load', async () => {
   const calls: Array<{ refreshRemotes: boolean; ignoredRepoPaths: string[]; proxyEnabled: boolean; proxyPort: number; timeoutSeconds: number }> = [];

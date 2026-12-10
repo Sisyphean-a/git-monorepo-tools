@@ -1438,6 +1438,88 @@ export namespace snapshot {
 
 export namespace terminal {
 	
+	export class DiagnosticRetention {
+	    active: boolean;
+	    independent: boolean;
+	    closeRequested: boolean;
+	    closeStarted: boolean;
+	    retainedByWorkspace?: boolean;
+	    publishedHasContent: boolean;
+	    hasContent: boolean;
+	    draftLength: number;
+	    submittedCommand: boolean;
+	    uncertainLine: boolean;
+	    pendingInputs: number;
+	    composing: boolean;
+	    pendingCompositionLength: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DiagnosticRetention(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.active = source["active"];
+	        this.independent = source["independent"];
+	        this.closeRequested = source["closeRequested"];
+	        this.closeStarted = source["closeStarted"];
+	        this.retainedByWorkspace = source["retainedByWorkspace"];
+	        this.publishedHasContent = source["publishedHasContent"];
+	        this.hasContent = source["hasContent"];
+	        this.draftLength = source["draftLength"];
+	        this.submittedCommand = source["submittedCommand"];
+	        this.uncertainLine = source["uncertainLine"];
+	        this.pendingInputs = source["pendingInputs"];
+	        this.composing = source["composing"];
+	        this.pendingCompositionLength = source["pendingCompositionLength"];
+	    }
+	}
+	export class FrontendDiagnostic {
+	    event: string;
+	    repoId?: string;
+	    sessionId?: string;
+	    observedAt?: number;
+	    sequence?: number;
+	    state?: string;
+	    closeSession?: boolean;
+	    independent?: boolean;
+	    retention?: DiagnosticRetention;
+	
+	    static createFrom(source: any = {}) {
+	        return new FrontendDiagnostic(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.event = source["event"];
+	        this.repoId = source["repoId"];
+	        this.sessionId = source["sessionId"];
+	        this.observedAt = source["observedAt"];
+	        this.sequence = source["sequence"];
+	        this.state = source["state"];
+	        this.closeSession = source["closeSession"];
+	        this.independent = source["independent"];
+	        this.retention = this.convertValues(source["retention"], DiagnosticRetention);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class TerminalSessionInfo {
 	    sessionId: string;
 	    repoId: string;

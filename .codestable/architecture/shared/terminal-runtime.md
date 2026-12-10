@@ -16,6 +16,14 @@
 - Windows ConPTY 的旧 inbox 实现还会在 `ConPTY.Write` 与 Node stdin 之间吃掉输入的 `ESC[200~`/`ESC[201~` 边界及修饰键 CSI，尽管前端和后端各自记录的是完整单次写入；直接 ConPTY→Node 原始输入探针确认单次写入的 LF 保持为 `0a`，所以 Pi 文本粘贴使用原始 LF 而非受控粘贴边界。换成随包现代 ConPTY 后，受控粘贴边界与修饰键 CSI 是否仍被吃掉尚未重新验证，因此 LF 粘贴路径与协议观察保持原样；为此在备用屏幕下向 xterm 补回鼠标模式的本地补偿连同状态机的 effects 机制已随 ADR-004 一并删除，滚轮完全由 xterm 原生编码为 SGR 鼠标输入，`RepoTerminalSurface` 不改写后端输出也不伪造滚轮。
 - 不依赖真实时钟的后端脚本化 host 和前端假 Wails 测试负责事件先后、缓存上限和回放；快捷键与协议观察器使用纯函数测试。真实 ConPTY/PowerShell 测试仅是带 `windows && integration` 标签的 Windows 烟测。
 
+## 正式版诊断日志
+
+- 正式版默认持续记录终端生命周期，不依赖诊断构建或打开输入观测弹窗。日志位于 `os.UserCacheDir()/git-monorepo-tools/logs/terminal.jsonl`（Windows 为 `%LOCALAPPDATA%\git-monorepo-tools\logs\terminal.jsonl`）；追加写入并按 4 MiB 轮转，保留 `.1`、`.2` 两份备份，只轮转自己的日志文件。
+- `DiagnosticLog` 拥有持久化与轮转；`App` 组合前后端记录到同一文件。每条包含写入时间、应用 PID、来源和会话标识；前端还附观测时间与递增序号，以区分桥接到达顺序。前端只在保留布尔状态变化、页面进入/离开、清空和回收时记录，不逐键或逐块输出写日志。
+- 日志只接收受控事件、状态标记和长度，不记录命令、终端输入/输出、草稿或剪贴板正文。前端绑定按字段白名单接收并校验事件与状态；异常详情仅来自后端生命周期。输入观测弹窗的正文记录仍只存在于原有显式观测流程，不进入持久日志。
+- 后端记录创建/复用、重启/关闭请求与结果、会话解绑、Kill/句柄关闭结果、输出读取结束、进程 Wait 和退出事件发送；错误字段必须保留原生终止失败。关闭接口返回不等同实际进程退出，诊断以 Wait 与退出事件证据为准，不因日志补齐改变既有回收语义。
+- 日志写入、轮转失败必须显式报告：前端绑定拒绝请求并由调用方报告，后台生命周期通过标准日志报告；诊断失败不得阻止关闭或覆盖原始终端错误。代码锚点：`internal/terminal/diagnostic_log.go`、`internal/terminal/manager.go`、`App.RecordTerminalDiagnostic`、`TerminalWorkspace.recordDiagnostic`、`RepoTerminalSurface.reportRetention`。
+
 ## 代码锚点
 
 `internal/terminal/manager.go`、`internal/terminal/manager_lifecycle_test.go`、`internal/terminal/resources.go`、`internal/terminal/resources_windows.go`、`internal/terminal/resources_windows_test.go`、`internal/terminal/output_batcher.go`、`internal/terminal/host_windows.go`、`internal/terminal/conpty_windows.go`、`internal/terminal/conptyassets/`、`internal/terminal/conpty_mouse_windows_test.go`、`internal/terminal/conpty_input_windows_test.go`、`internal/desktop/clipboard_windows.go`、`app.go`、`src/app/features/terminal/terminal-workspace.tsx`、`src/app/features/terminal/terminal-command-tracker.ts`、`src/app/features/terminal/terminal-command-tracker.test.ts`、`src/app/components/repo-terminal-surface.tsx`、`src/app/components/terminal-link-provider.ts`、`src/app/components/repo-terminal-shortcuts.ts`、`src/app/components/terminal-protocol-observer.ts`、`src/app/components/terminal-protocol-observer.test.ts`。

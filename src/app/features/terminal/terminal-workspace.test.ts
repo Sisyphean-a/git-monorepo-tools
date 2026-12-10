@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { TerminalSessionRequest } from '../../application/ports.js';
+import type { TerminalSessionRequest, TerminalDiagnosticEvent } from '../../application/ports.js';
 import type { TerminalSessionInfo } from '../../domain/types.js';
 import { TerminalWorkspace, type TerminalRuntime } from './terminal-workspace.js';
 
@@ -11,6 +11,7 @@ type FakeRuntime = TerminalRuntime & {
   closedSessionIDs: string[];
   writes: Array<{ sessionId: string; data: string }>;
   sessionRequests: TerminalSessionRequest[];
+  diagnostics: TerminalDiagnosticEvent[];
 };
 
 function createRuntime(): FakeRuntime {
@@ -18,6 +19,7 @@ function createRuntime(): FakeRuntime {
   const sessionRequests: TerminalSessionRequest[] = [];
   const writes: Array<{ sessionId: string; data: string }> = [];
   const closedSessionIDs: string[] = [];
+  const diagnostics: TerminalDiagnosticEvent[] = [];
   let sequence = 0;
   const start = async (request: TerminalSessionRequest) => {
     sessionRequests.push(request);
@@ -32,6 +34,8 @@ function createRuntime(): FakeRuntime {
   };
 
   return {
+    diagnostics,
+    recordTerminalDiagnostic: async event => { diagnostics.push(event); },
     sessionRequests,
     writes,
     closedSessionIDs,
@@ -410,6 +414,62 @@ function emptySurfaceHandlers() {
     onDeliveryFailure: () => undefined,
   };
 }
+
+test('records lifecycle evidence without logging terminal input or output', async () => {
+  const runtime = createRuntime();
+  const workspace = new TerminalWorkspace(runtime);
+  try {
+    const session = await workspace.ensureSession({ repoId: 'repo-a', repoPath: 'E:/repo-a' });
+    const beforeOutput = runtime.diagnostics.length;
+    await workspace.writeInput(session.sessionId, 'PRIVATE_INPUT');
+    for (let index = 0; index < 50; index += 1) {
+      runtime.emit('repo-terminal-output', { sessionId: session.sessionId, chunk: 'PRIVATE_OUTPUT' });
+    }
+    assert.equal(runtime.diagnostics.length, beforeOutput);
+    await workspace.closeSession(session.sessionId);
+    runtime.emit('repo-terminal-exit', { sessionId: session.sessionId, exitCode: 0 });
+    assert.ok(runtime.diagnostics.some(event => event.event === 'session.close.complete' && event.sessionId === session.sessionId));
+    assert.ok(runtime.diagnostics.some(event => event.event === 'session.exit' && event.repoId === 'repo-a'));
+    assert.ok(runtime.diagnostics.every((event, index) => event.sequence === index + 1 && event.observedAt > 0));
+    assert.doesNotMatch(JSON.stringify(runtime.diagnostics), /PRIVATE_INPUT|PRIVATE_OUTPUT|E:\/repo-a/);
+  } finally {
+    workspace.dispose();
+  }
+});
+
+test('preserves an early exit in diagnostics even before session registration', async () => {
+  const runtime = createRuntime();
+  let finishStart!: (session: TerminalSessionInfo) => void;
+  runtime.ensureTerminalSession = () => new Promise(resolve => { finishStart = resolve; });
+  const workspace = new TerminalWorkspace(runtime);
+  try {
+    const starting = workspace.ensureSession({ repoId: 'repo-a', repoPath: 'E:/repo-a' });
+    runtime.emit('repo-terminal-exit', { sessionId: 'early-session', exitCode: 0 });
+    finishStart({ sessionId: 'early-session', repoId: 'repo-a', repoPath: 'E:/repo-a', shell: 'pwsh', startedAt: 1 });
+    await starting;
+    assert.deepEqual(runtime.diagnostics.map(event => event.event), ['session.start.request', 'session.exit', 'session.register']);
+    assert.equal(runtime.diagnostics[1]?.sessionId, 'early-session');
+  } finally {
+    workspace.dispose();
+  }
+});
+
+test('diagnostic failures do not block closing or replace the original terminal error', async t => {
+  const runtime = createRuntime();
+  runtime.recordTerminalDiagnostic = async () => { throw new Error('disk full'); };
+  const reported = t.mock.method(console, 'error', () => {});
+  const workspace = new TerminalWorkspace(runtime);
+  const originalError = new Error('original close failure');
+  try {
+    const session = await workspace.ensureSession({ repoId: 'repo-a', repoPath: 'E:/repo-a' });
+    runtime.closeTerminalSession = async () => { throw originalError; };
+    await assert.rejects(workspace.closeSession(session.sessionId), error => error === originalError);
+    assert.ok(reported.mock.callCount() > 0);
+  } finally {
+    workspace.dispose();
+    await Promise.resolve();
+  }
+});
 
 test('restarts the named session without changing its repository ownership', async () => {
   const runtime = createRuntime();

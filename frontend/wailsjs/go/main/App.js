@@ -118,6 +118,10 @@ export function ReadRepoFileIfChanged(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['ReadRepoFileIfChanged'](arg1, arg2, arg3, arg4);
 }
 
+export function RecordTerminalDiagnostic(arg1) {
+  return window['go']['main']['App']['RecordTerminalDiagnostic'](arg1);
+}
+
 export function RefreshRepo(arg1, arg2) {
   return window['go']['main']['App']['RefreshRepo'](arg1, arg2);
 }

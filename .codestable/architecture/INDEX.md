@@ -14,13 +14,15 @@
 | 后台任务 | 按项目托管非交互进程与有界日志，应用关闭回收 | `snapshot/background_tasks.go`、`src/app/features/background-tasks/` |
 | Docker | 识别当前仓库 Docker 配置、读取本地引擎并管理项目级构建与容器 | `snapshot/docker_project.go`、`snapshot/docker_operations.go`、`src/app/components/repo-docker-tab.tsx` |
 | 只读资源监控 | 应用生命周期内采样当前进程、Go 运行时与系统内存，面板打开时附带进程树明细 | `internal/monitor/`、`app.go` |
+| 本机现场诊断 | 按需采集 Go 栈、堆和 CPU；通过 WebView2 DevTools 手动检查前端 | `internal/diagnostics/`、`main.go`、`wails.json` |
 | 桌面能力 | 选目录、打开目录/终端/冲突工具 | `internal/desktop/client.go` |
 | 前端领域与应用层 | 纯数据规则、页面流程和端口 | `src/app/domain/`、`src/app/application/` |
 | 前端基础设施与界面 | Wails 客户端、设置存储、功能模块和组件 | `src/app/infrastructure/`、`src/app/features/`、`src/app/components/` |
 
 ## 边界
 
-- `app.go` 只组装和转发；业务实现归入 `snapshot/`、`internal/terminal/`、`internal/desktop/` 或 `internal/monitor/`。
+- `app.go` 只组装和转发；业务实现归入对应模块，`main.go` 管理本机诊断入口与应用的启动和关闭。
+- 现场诊断默认可用但不持续采样：Go 每个实例只监听 `127.0.0.1` 的动态端口，地址、PID 或启动失败记入 `app.diagnostics.start` 日志；只接受无查询参数的 GET，允许栈、堆和固定 5 秒 CPU，拒绝其他 Host、跨站请求、命令行信息和任意执行。前端正式构建启用 WebView2 本地 DevTools，不开启远程调试；现场操作见 [README](../../README.md#现场排障windows)。
 - 前端依赖方向是 `components/features → application → domain`；基础设施实现应用层端口，组件不直接访问 Wails。
 - 跨端绑定和事件契约见 [Wails 桥接](shared/wails-bridge.md)。终端会话与事件约束见 [终端运行时](shared/terminal-runtime.md)。后台任务的进程树回收、日志游标与按需读取约束见 [后台任务运行时](shared/background-tasks.md)。读取缓存、失焦暂停与关闭回收的产品边界见 `requirements/CONTEXT.md` 的读取资源规则，`snapshot/read_resources.go` 统一拥有后端数值缓存与生命周期。
 - Git 状态术语和刷新时序见 `requirements/CONTEXT.md`；高代价取舍见 `requirements/adrs/`。

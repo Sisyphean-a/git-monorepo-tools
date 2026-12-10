@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { RepoInteractionBackend, RuntimeBackend, TerminalSessionRequest } from '../../application/ports.js';
+import type { RepoInteractionBackend, RuntimeBackend, TerminalSessionRequest, TerminalDiagnosticEvent } from '../../application/ports.js';
 import type { RepoDetail, TerminalSessionInfo } from '../../domain/types.js';
 import { retainExistingRepoIdSet } from './terminal-repo-state.js';
 
@@ -21,7 +21,7 @@ export type TerminalRuntime = Pick<
   | 'closeTerminalSession'
   | 'writeTerminalInput'
   | 'resizeTerminal'
-> & Pick<RuntimeBackend, 'onEvent' | 'readClipboardImagePath' | 'readClipboardText'>;
+> & Pick<RuntimeBackend, 'onEvent' | 'readClipboardImagePath' | 'readClipboardText' | 'recordTerminalDiagnostic'>;
 
 type TerminalStatusSnapshot = Readonly<Record<string, RepoTerminalState>>;
 type TerminalOutputHandler = (chunk: string) => void;
@@ -65,8 +65,8 @@ const TERMINAL_OUTPUT_EVENT = 'repo-terminal-output';
 const TERMINAL_EXIT_EVENT = 'repo-terminal-exit';
 
 /**
- * Flow: owns terminal session lifecycle and runtime events; callers only request work or subscribe.
- * Guarantee: every runtime error from starting or restarting marks its repository as failed before it propagates.
+ * Flow: 拥有会话生命周期与事件分发，调用方只发起请求或订阅。
+ * Guarantee: 启动或重启失败先标记所属仓库，再向调用方传播错误。
  */
 export class TerminalWorkspace {
   private readonly listeners = new Set<() => void>();
@@ -83,6 +83,7 @@ export class TerminalWorkspace {
   private outputStop: (() => void) | null;
   private exitStop: (() => void) | null;
   private decayTimer: ReturnType<typeof setTimeout> | null = null;
+  private diagnosticSequence = 0;
 
   constructor(
     private readonly runtime: TerminalRuntime,
@@ -100,6 +101,19 @@ export class TerminalWorkspace {
 
   getSnapshot = () => this.snapshot;
 
+  recordDiagnostic(event: Omit<TerminalDiagnosticEvent, 'observedAt' | 'sequence'>) {
+    // Failure: 日志错误显式报告，但不得阻止实际终端关闭或覆盖原始错误。
+    try {
+      void this.runtime.recordTerminalDiagnostic({
+        ...event,
+        observedAt: Date.now(),
+        sequence: ++this.diagnosticSequence,
+      }).catch(error => console.error('写入终端诊断日志失败', error));
+    } catch (error) {
+      console.error('写入终端诊断日志失败', error);
+    }
+  }
+
   async ensureSession(request: TerminalSessionRequest) {
     return this.startSession(request, this.runtime.ensureTerminalSession);
   }
@@ -109,6 +123,7 @@ export class TerminalWorkspace {
   }
 
   async restartSession(repoId: string, sessionId: string, cols: number, rows: number) {
+    this.recordDiagnostic({ event: 'session.restart.request', repoId, sessionId });
     this.markStarting(repoId);
     try {
       const session = await this.runtime.restartTerminalSession(sessionId, cols, rows);
@@ -116,6 +131,7 @@ export class TerminalWorkspace {
       return session;
     } catch (error) {
       this.markFailed(repoId);
+      this.recordDiagnostic({ event: 'session.restart.failure', repoId, sessionId });
       throw error;
     }
   }
@@ -133,8 +149,16 @@ export class TerminalWorkspace {
     }
   }
 
-  closeSession(sessionId: string) {
-    return this.runtime.closeTerminalSession(sessionId);
+  async closeSession(sessionId: string) {
+    const repoId = this.entries.get(sessionId)?.repoId;
+    this.recordDiagnostic({ event: 'session.close.request', repoId, sessionId });
+    try {
+      await this.runtime.closeTerminalSession(sessionId);
+      this.recordDiagnostic({ event: 'session.close.complete', repoId, sessionId });
+    } catch (error) {
+      this.recordDiagnostic({ event: 'session.close.failure', repoId, sessionId });
+      throw error;
+    }
   }
 
   writeInput(sessionId: string, data: string) {
@@ -204,6 +228,7 @@ export class TerminalWorkspace {
   }
 
   dispose() {
+    this.recordDiagnostic({ event: 'workspace.dispose' });
     this.outputStop?.();
     this.exitStop?.();
     this.outputStop = null;
@@ -225,6 +250,7 @@ export class TerminalWorkspace {
     request: TerminalSessionRequest,
     start: (request: TerminalSessionRequest) => Promise<TerminalSessionInfo>,
   ) {
+    this.recordDiagnostic({ event: 'session.start.request', repoId: request.repoId });
     this.markStarting(request.repoId);
     try {
       const session = await start(request);
@@ -232,6 +258,7 @@ export class TerminalWorkspace {
       return session;
     } catch (error) {
       this.markFailed(request.repoId);
+      this.recordDiagnostic({ event: 'session.start.failure', repoId: request.repoId });
       throw error;
     }
   }
@@ -248,6 +275,7 @@ export class TerminalWorkspace {
       state: current?.state === 'active' ? 'active' : 'running',
       lastOutputAt: current?.lastOutputAt ?? null,
     });
+    this.recordDiagnostic({ event: 'session.register', repoId: session.repoId, sessionId: session.sessionId, state: this.entries.get(session.sessionId)?.state });
     this.publishSnapshot();
   }
 
@@ -303,6 +331,7 @@ export class TerminalWorkspace {
 
     const wasDiscarded = this.discardedSessionIDs.has(event.sessionId);
     const current = this.entries.get(event.sessionId);
+    this.recordDiagnostic({ event: 'session.exit', repoId: current?.repoId, sessionId: event.sessionId, state: current?.state });
     if (current) {
       if (wasDiscarded) {
         this.entries.delete(event.sessionId);
@@ -331,7 +360,7 @@ export class TerminalWorkspace {
   }
 
   /**
-   * Failure: an unbound session never receives a partial replay after its bounded startup cache overflows.
+   * Failure: 未绑定会话的启动缓存溢出后显式失败，不回放残缺输出。
    */
   private queuePendingOutput(sessionId: string, chunk: string) {
     if (this.pendingDeliveryFailures.has(sessionId)) {
@@ -357,7 +386,7 @@ export class TerminalWorkspace {
   }
 
   /**
-   * Effect: releasing the final surface abandons undelivered data and removes an already-resolved exit entry.
+   * Effect: 最后一个表面释放后丢弃未交付数据，并移除已结束的会话记录。
    */
   private discardDeliveryIfUnobserved(sessionId: string | null, except?: TerminalSessionSubscriber) {
     if (!sessionId || [...this.subscribers].some(subscriber => subscriber !== except && subscriber.sessionId === sessionId)) {
@@ -452,7 +481,7 @@ export class TerminalSurfaceSession {
   }
 
   /**
-   * Flow: reopening restarts a known session, but a failed restart leaves its delivery restored while the next user action starts fresh.
+   * Flow: 重新打开优先重启已知会话；重启失败恢复旧事件交付，下次用户操作再创建新会话。
    */
   async reopen(request: TerminalSessionRequest) {
     const current = this.session;
@@ -526,6 +555,8 @@ export class TerminalSurfaceSession {
   }
 
   async release(closeSession = false) {
+    const diagnostic = { repoId: this.session?.repoId, sessionId: this.session?.sessionId, closeSession, independent: this.independent };
+    this.workspace.recordDiagnostic({ event: 'session.release.request', ...diagnostic });
     this.released = true;
     this.closeSessionAfterRelease ||= closeSession;
     const session = this.session;
@@ -539,7 +570,11 @@ export class TerminalSurfaceSession {
     // Guarantee: 等待迟到的创建或重启完成回收，快速返回不得复用即将被关闭的会话。
     const results = await Promise.allSettled(pending);
     const failure = results.find(result => result.status === 'rejected');
-    if (failure?.status === 'rejected') throw failure.reason;
+    if (failure?.status === 'rejected') {
+      this.workspace.recordDiagnostic({ event: 'session.release.failure', ...diagnostic });
+      throw failure.reason;
+    }
+    this.workspace.recordDiagnostic({ event: 'session.release.complete', ...diagnostic });
   }
 
   private ensureSubscription() {

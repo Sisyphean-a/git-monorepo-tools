@@ -4,6 +4,9 @@ import (
 	"embed"
 	"log"
 
+	"git-monorepo-tools/internal/diagnostics"
+	"git-monorepo-tools/internal/terminal"
+
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
@@ -18,6 +21,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	localDiagnostics, diagnosticErr := diagnostics.Start()
+	record := terminal.DiagnosticEvent{FrontendDiagnostic: terminal.FrontendDiagnostic{Event: "app.diagnostics.start"}}
+	if diagnosticErr != nil {
+		record.Error = diagnosticErr.Error()
+		log.Printf("启动本机诊断入口失败：%v", diagnosticErr)
+	} else {
+		record.LocalDiagnosticURL = localDiagnostics.URL
+	}
+	app.recordTerminalEvent(record)
 
 	err = wails.Run(&options.App{
 		Title:  "Git Monorepo Tools",
@@ -44,6 +57,11 @@ func main() {
 			app,
 		},
 	})
+	if localDiagnostics != nil {
+		if closeErr := localDiagnostics.Close(); closeErr != nil {
+			log.Printf("关闭本机诊断入口失败：%v", closeErr)
+		}
+	}
 	if err != nil {
 		log.Fatal(err)
 	}

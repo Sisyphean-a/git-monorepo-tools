@@ -10,6 +10,7 @@ import { TerminalOutputWriter } from '../features/terminal/terminal-output-write
 import { TerminalCommandTracker } from '../features/terminal/terminal-command-tracker';
 import { C } from '../theme';
 import type { RepoDetail } from '../domain/types';
+import type { TerminalDiagnosticEvent } from '../application/ports';
 import {
   handleWindowsTerminalShortcutEvent,
   pasteTerminalClipboard,
@@ -77,6 +78,8 @@ export function RepoTerminalSurface({
   const commandTrackerRef = useRef(new TerminalCommandTracker());
   const hasContentRef = useRef(false);
   const closeRequestedRef = useRef(false);
+  const retentionViewRef = useRef({ active, independent: createIndependentSession, closeRequested, retainedByWorkspace });
+  retentionViewRef.current = { active, independent: createIndependentSession, closeRequested, retainedByWorkspace };
   const rightClickCopyPasteRef = useRef(rightClickCopyPaste);
 
   useEffect(() => {
@@ -93,8 +96,8 @@ export function RepoTerminalSurface({
   const [protocolSnapshot, setProtocolSnapshot] = useState<TerminalProtocolSnapshot>(() => protocolStateMachineRef.current.getSnapshot());
 
   /**
-   * Rule: the input trace only records while the observer modal is open.
-   * Effect: closed-session events are dropped entirely; entries accumulate only during an observation session.
+   * Rule: 只有输入观测弹窗打开时才记录输入正文。
+   * Effect: 弹窗关闭时直接丢弃输入记录，不向正式版生命周期日志转发正文。
    */
   const recordInputTrace = useCallback((stage: TerminalInputTraceStage, detail: string, data?: string) => {
     if (!inputInspectorOpenRef.current) return;
@@ -126,20 +129,6 @@ export function RepoTerminalSurface({
   const clearInputTrace = useCallback(() => {
     setInputTrace([]);
   }, []);
-
-  const publishTerminalContent = useCallback(() => {
-    const hasContent = commandTrackerRef.current.hasContent;
-    if (hasContentRef.current !== hasContent) {
-      hasContentRef.current = hasContent;
-      onContentChange?.(hasContent);
-    }
-  }, [onContentChange]);
-
-  const recordTerminalContent = useCallback((data: string) => {
-    // Guarantee: 先记录排队中的输入，避免离开页签时误关尚未写入后端的草稿。
-    commandTrackerRef.current.recordWrittenInput(data);
-    publishTerminalContent();
-  }, [publishTerminalContent]);
 
   const writeTerminalInput = useCallback(async (targetSessionId: string, data: string, source: string) => {
     recordInputTrace('写入终端', source, data);
@@ -178,6 +167,43 @@ export function RepoTerminalSurface({
     onDeliveryFailure: handleTerminalDeliveryFailure,
   }));
 
+  const readRetentionState = useCallback(() => ({
+    ...retentionViewRef.current,
+    retainedByWorkspace: retentionViewRef.current.retainedByWorkspace ?? null,
+    closeStarted: closeRequestedRef.current,
+    publishedHasContent: hasContentRef.current,
+    ...commandTrackerRef.current.getRetentionState(),
+  }), []);
+
+  const reportRetention = useCallback((event: TerminalDiagnosticEvent['event']) => {
+    terminalWorkspace.recordDiagnostic({
+      event,
+      repoId: repo.id,
+      sessionId: surfaceSession.getSession()?.sessionId,
+      state: terminalWorkspace.getSnapshot()[repo.id] ?? 'idle',
+      retention: readRetentionState(),
+    });
+  }, [readRetentionState, repo.id, surfaceSession, terminalWorkspace]);
+
+  const publishTerminalContent = useCallback(() => {
+    const hasContent = commandTrackerRef.current.hasContent;
+    if (hasContentRef.current !== hasContent) {
+      hasContentRef.current = hasContent;
+      onContentChange?.(hasContent);
+      reportRetention('content.changed');
+    }
+  }, [onContentChange, reportRetention]);
+
+  const recordTerminalContent = useCallback((data: string) => {
+    // Guarantee: 先记录排队中的输入，避免离开页签时误关尚未写入后端的草稿。
+    commandTrackerRef.current.recordWrittenInput(data);
+    publishTerminalContent();
+  }, [publishTerminalContent]);
+
+  useEffect(() => {
+    reportRetention(active ? 'view.enter' : 'view.leave');
+  }, [active, reportRetention]);
+
   useEffect(() => {
     if (!closeRequested || closeRequestedRef.current) {
       return;
@@ -188,8 +214,15 @@ export function RepoTerminalSurface({
     if (imeFocusFrameRef.current !== null) cancelAnimationFrame(imeFocusFrameRef.current);
     resizeFrameRef.current = null;
     imeFocusFrameRef.current = null;
-    void surfaceSession.release(true).then(() => onClosed?.(), closeError => onClosed?.(closeError));
-  }, [closeRequested, onClosed, surfaceSession]);
+    reportRetention('surface.close.request');
+    void surfaceSession.release(true).then(() => {
+      reportRetention('surface.close.complete');
+      onClosed?.();
+    }, closeError => {
+      reportRetention('surface.close.failure');
+      onClosed?.(closeError);
+    });
+  }, [closeRequested, onClosed, reportRetention, surfaceSession]);
 
   const showToast = (text: string) => {
     toastIdRef.current += 1;
@@ -333,6 +366,7 @@ export function RepoTerminalSurface({
     const nextSize = measureTerminalSize();
     if (!nextSize) return;
 
+    reportRetention('clear.request');
     outputWriterRef.current?.reset();
     terminal.reset();
     resetProtocolStateMachine();
@@ -349,8 +383,10 @@ export function RepoTerminalSurface({
       publishTerminalContent();
       setShellLabel(replacement.shell);
       setStatus('running');
+      reportRetention('clear.complete');
       scheduleResize();
     } catch (sessionError) {
+      reportRetention('clear.failure');
       setStatus('failed');
       setError(sessionError instanceof Error ? sessionError.message : '终端重启失败');
     }
@@ -698,13 +734,7 @@ export function RepoTerminalSurface({
         retention={inputInspectorOpen ? JSON.stringify({
           sessionId: surfaceSession.getSession()?.sessionId ?? null,
           workspaceState: terminalWorkspace.getSnapshot()[repo.id] ?? 'idle',
-          active,
-          independent: createIndependentSession,
-          closeRequested,
-          closeStarted: closeRequestedRef.current,
-          retainedByWorkspace: retainedByWorkspace ?? null,
-          publishedHasContent: hasContentRef.current,
-          ...commandTrackerRef.current.getRetentionState(),
+          ...readRetentionState(),
         }, null, 2) : ''}
         onClear={clearInputTrace}
         onClose={() => {

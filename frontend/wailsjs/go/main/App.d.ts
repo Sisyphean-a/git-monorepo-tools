@@ -62,6 +62,8 @@ export function ReadRepoFile(arg1:string,arg2:snapshot.Request,arg3:string):Prom
 
 export function ReadRepoFileIfChanged(arg1:string,arg2:snapshot.Request,arg3:string,arg4:string):Promise<snapshot.RepoFileContent>;
 
+export function RecordTerminalDiagnostic(arg1:terminal.FrontendDiagnostic):Promise<void>;
+
 export function RefreshRepo(arg1:string,arg2:snapshot.Request):Promise<snapshot.RepoSnapshotUpdate>;
 
 export function ResizeTerminal(arg1:string,arg2:number,arg3:number):Promise<void>;

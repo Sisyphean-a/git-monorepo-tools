@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"path/filepath"
 	"time"
 
 	"git-monorepo-tools/internal/desktop"
@@ -64,6 +65,7 @@ type App struct {
 	workspace         workspaceService
 	desktop           desktopGateway
 	terminals         terminalGateway
+	terminalLog       *terminal.DiagnosticLog
 	monitor           *monitor.Sampler
 	backgroundTasks   *snapshot.BackgroundTasks
 	docker            *snapshot.DockerProjects
@@ -76,7 +78,13 @@ func NewApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newApp(snapshot.NewService(root), desktop.New()), nil
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		return nil, err
+	}
+	app := newApp(snapshot.NewService(root), desktop.New())
+	app.terminalLog = terminal.NewDiagnosticLog(filepath.Join(cacheDir, "git-monorepo-tools", "logs"))
+	return app, nil
 }
 
 func newApp(workspace workspaceService, desktopClient desktopGateway) *App {
@@ -106,9 +114,10 @@ func newApp(workspace workspaceService, desktopClient desktopGateway) *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	a.recordTerminalEvent(terminal.DiagnosticEvent{FrontendDiagnostic: terminal.FrontendDiagnostic{Event: "app.start"}})
 	a.terminals = terminal.NewManager(func(name string, payload any) {
 		wruntime.EventsEmit(ctx, name, payload)
-	})
+	}, a.recordTerminalEvent)
 	a.monitor.Start()
 	maintenanceCtx, cancel := context.WithCancel(ctx)
 	a.maintenanceCancel = cancel
@@ -150,6 +159,26 @@ func (a *App) shutdown(context.Context) {
 	if a.terminals != nil {
 		a.terminals.CloseAll()
 	}
+	a.recordTerminalEvent(terminal.DiagnosticEvent{FrontendDiagnostic: terminal.FrontendDiagnostic{Event: "app.stop"}})
+}
+
+func (a *App) recordTerminalEvent(event terminal.DiagnosticEvent) {
+	if a.terminalLog == nil {
+		return
+	}
+	if err := a.terminalLog.Write("backend", event); err != nil {
+		log.Printf("写入终端诊断日志失败（%s）：%v", a.terminalLog.Path(), err)
+	}
+}
+
+func (a *App) RecordTerminalDiagnostic(event terminal.FrontendDiagnostic) error {
+	if err := event.Validate(); err != nil {
+		return err
+	}
+	if a.terminalLog == nil {
+		return errors.New("终端诊断日志尚未初始化")
+	}
+	return a.terminalLog.Write("frontend", terminal.DiagnosticEvent{FrontendDiagnostic: event})
 }
 
 // GetResourceMonitorState 返回采样器的只读视图，并续租面板观察窗口；采样生命周期由 startup/shutdown 拥有。

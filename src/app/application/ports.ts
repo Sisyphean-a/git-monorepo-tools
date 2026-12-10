@@ -114,6 +114,38 @@ export interface TerminalSessionRequest {
   rows?: number;
 }
 
+export interface TerminalDiagnosticRetention {
+  active: boolean;
+  independent: boolean;
+  closeRequested: boolean;
+  closeStarted: boolean;
+  retainedByWorkspace: boolean | null;
+  publishedHasContent: boolean;
+  hasContent: boolean;
+  draftLength: number;
+  submittedCommand: boolean;
+  uncertainLine: boolean;
+  pendingInputs: number;
+  composing: boolean;
+  pendingCompositionLength: number;
+}
+
+export interface TerminalDiagnosticEvent {
+  event: 'view.enter' | 'view.leave' | 'content.changed' | 'clear.request' | 'clear.complete' | 'clear.failure'
+    | 'surface.close.request' | 'surface.close.complete' | 'surface.close.failure'
+    | 'session.start.request' | 'session.start.failure' | 'session.register' | 'session.exit'
+    | 'session.restart.request' | 'session.restart.failure' | 'session.close.request' | 'session.close.complete' | 'session.close.failure'
+    | 'session.release.request' | 'session.release.complete' | 'session.release.failure' | 'workspace.dispose';
+  repoId?: string;
+  sessionId?: string;
+  observedAt: number;
+  sequence: number;
+  state?: 'idle' | 'starting' | 'running' | 'active' | 'exited' | 'failed';
+  closeSession?: boolean;
+  independent?: boolean;
+  retention?: TerminalDiagnosticRetention;
+}
+
 export interface RepoInteractionBackend {
   fetchRepoHistory(request: RepoHistoryRequest): Promise<RepoHistoryPage>;
   fetchCommitDetail(request: CommitDetailRequest): Promise<CommitDetail>;
@@ -135,6 +167,7 @@ export type RuntimeEventHandler = (payload: unknown) => void;
 
 export interface RuntimeBackend {
   onEvent(event: string, handler: RuntimeEventHandler): () => void;
+  recordTerminalDiagnostic(event: TerminalDiagnosticEvent): Promise<void>;
   readClipboardImagePath(): Promise<string | null>;
   readClipboardText(): Promise<string>;
   openExternalURL(url: string): void;

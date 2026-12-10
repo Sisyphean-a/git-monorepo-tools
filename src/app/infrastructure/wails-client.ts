@@ -15,6 +15,7 @@ import type {
   WorkingDiffFilesRequest,
   SnapshotFetchOptions,
   TerminalSessionRequest,
+  TerminalDiagnosticEvent,
   WorkspaceBackend,
 } from '../application/ports.js';
 
@@ -97,6 +98,7 @@ type WailsBindings = {
   CreateTerminalSession: (request: WailsTerminalSessionRequest) => Promise<TerminalSessionInfo>;
   RestartTerminalSession: (sessionId: string, cols: number, rows: number) => Promise<TerminalSessionInfo>;
   CloseTerminalSession: (sessionId: string) => Promise<void>;
+  RecordTerminalDiagnostic: (event: TerminalDiagnosticEvent) => Promise<void>;
   WriteTerminalInput: (sessionId: string, data: string) => Promise<void>;
   ResizeTerminal: (sessionId: string, cols: number, rows: number) => Promise<void>;
   GenerateCommitMessage: (
@@ -320,6 +322,12 @@ export async function restartTerminalSession(sessionId: string, cols: number, ro
 
 export async function closeTerminalSession(sessionId: string) {
   return getWailsBindings().CloseTerminalSession(sessionId);
+}
+
+export async function recordTerminalDiagnostic(event: TerminalDiagnosticEvent) {
+  const binding = getWailsBindings().RecordTerminalDiagnostic;
+  if (typeof binding !== 'function') throw new Error('Wails 终端诊断日志绑定不可用');
+  return binding(event);
 }
 
 export async function writeTerminalInput(sessionId: string, data: string) {

@@ -22,7 +22,8 @@ type terminalHost interface {
 }
 
 type Manager struct {
-	emit Emitter
+	emit        Emitter
+	diagnostics []DiagnosticSink
 
 	mu           sync.RWMutex
 	sessionsByID map[string]*terminalSession
@@ -33,13 +34,14 @@ type terminalSession struct {
 	repoID   string
 	repoPath string
 	repoInfo os.FileInfo
-	// isDefault marks the per-repository session eligible for EnsureSession reuse.
+	// Rule: 只有固定会话允许按仓库复用。
 	isDefault bool
 	shell     string
 	startedAt int64
 	host      terminalHost
 	emit      Emitter
 	onExit    func(*terminalSession)
+	diagnose  DiagnosticSink
 
 	writeMu  sync.Mutex
 	waitMu   sync.Mutex
@@ -50,14 +52,23 @@ type terminalSession struct {
 	closeOnce    sync.Once
 }
 
-func NewManager(emit Emitter) *Manager {
+func NewManager(emit Emitter, diagnostics ...DiagnosticSink) *Manager {
 	return &Manager{
 		emit:         emit,
+		diagnostics:  diagnostics,
 		sessionsByID: map[string]*terminalSession{},
 	}
 }
 
-func (m *Manager) EnsureSession(request TerminalSessionRequest) (TerminalSessionInfo, error) {
+func (m *Manager) recordDiagnostic(event DiagnosticEvent) {
+	for _, sink := range m.diagnostics {
+		sink(event)
+	}
+}
+
+func (m *Manager) EnsureSession(request TerminalSessionRequest) (info TerminalSessionInfo, resultErr error) {
+	m.recordDiagnostic(DiagnosticEvent{FrontendDiagnostic: FrontendDiagnostic{Event: "ensure.request", RepoID: request.RepoID}})
+	defer func() { m.recordOperation("ensure.complete", request.RepoID, info.SessionID, "", resultErr) }()
 	repoPath, repoInfo, err := validateTerminalRepoPath(request.RepoPath)
 	if err != nil {
 		return TerminalSessionInfo{}, err
@@ -71,6 +82,7 @@ func (m *Manager) EnsureSession(request TerminalSessionRequest) (TerminalSession
 	if existing != nil {
 		m.mu.Unlock()
 		_ = existing.Resize(cols, rows)
+		existing.recordDiagnostic("session.reused", nil, nil)
 		return existing.info(), nil
 	}
 
@@ -87,8 +99,10 @@ func (m *Manager) EnsureSession(request TerminalSessionRequest) (TerminalSession
 	return session.info(), nil
 }
 
-// CreateSession starts an independent shell even when the repository already has one.
-func (m *Manager) CreateSession(request TerminalSessionRequest) (TerminalSessionInfo, error) {
+// CreateSession 始终创建独立 Shell，不复用固定会话。
+func (m *Manager) CreateSession(request TerminalSessionRequest) (info TerminalSessionInfo, resultErr error) {
+	m.recordDiagnostic(DiagnosticEvent{FrontendDiagnostic: FrontendDiagnostic{Event: "create.request", RepoID: request.RepoID}})
+	defer func() { m.recordOperation("create.complete", request.RepoID, info.SessionID, "", resultErr) }()
 	repoPath, repoInfo, err := validateTerminalRepoPath(request.RepoPath)
 	if err != nil {
 		return TerminalSessionInfo{}, err
@@ -109,7 +123,9 @@ func (m *Manager) CreateSession(request TerminalSessionRequest) (TerminalSession
 	return session.info(), nil
 }
 
-func (m *Manager) RestartSession(sessionID string, cols, rows int) (TerminalSessionInfo, error) {
+func (m *Manager) RestartSession(sessionID string, cols, rows int) (info TerminalSessionInfo, resultErr error) {
+	m.recordDiagnostic(DiagnosticEvent{FrontendDiagnostic: FrontendDiagnostic{Event: "restart.request", SessionID: sessionID}})
+	defer func() { m.recordOperation("restart.complete", info.RepoID, info.SessionID, sessionID, resultErr) }()
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {
 		return TerminalSessionInfo{}, errors.New("缺少终端会话 ID")
@@ -139,7 +155,9 @@ func (m *Manager) RestartSession(sessionID string, cols, rows int) (TerminalSess
 	return replacement.info(), nil
 }
 
-func (m *Manager) CloseSession(sessionID string) error {
+func (m *Manager) CloseSession(sessionID string) (resultErr error) {
+	m.recordDiagnostic(DiagnosticEvent{FrontendDiagnostic: FrontendDiagnostic{Event: "close.request", SessionID: sessionID}})
+	defer func() { m.recordOperation("close.complete", "", sessionID, "", resultErr) }()
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {
 		return errors.New("缺少终端会话 ID")
@@ -155,8 +173,17 @@ func (m *Manager) CloseSession(sessionID string) error {
 		return errors.New("终端会话不存在")
 	}
 
+	session.recordDiagnostic("session.detached", nil, nil)
 	session.Stop()
 	return nil
+}
+
+func (m *Manager) recordOperation(event, repoID, sessionID, relatedID string, err error) {
+	record := DiagnosticEvent{FrontendDiagnostic: FrontendDiagnostic{Event: event, RepoID: repoID, SessionID: sessionID}, RelatedSessionID: relatedID}
+	if err != nil {
+		record.Error = err.Error()
+	}
+	m.recordDiagnostic(record)
 }
 
 func (m *Manager) WriteInput(sessionID, data string) error {
@@ -244,6 +271,7 @@ func (m *Manager) newSessionLocked(
 		waitDone:  make(chan struct{}),
 	}
 	session.onExit = m.handleExit
+	session.diagnose = m.recordDiagnostic
 	return session, nil
 }
 
@@ -262,9 +290,21 @@ func (s *terminalSession) start() {
 	go s.streamOutput()
 }
 
+func (s *terminalSession) recordDiagnostic(event string, err error, exitCode *int) {
+	if s.diagnose == nil {
+		return
+	}
+	record := DiagnosticEvent{FrontendDiagnostic: FrontendDiagnostic{Event: event, RepoID: s.repoID, SessionID: s.id}, ExitCode: exitCode}
+	if err != nil {
+		record.Error = err.Error()
+	}
+	s.diagnose(record)
+}
+
 func (s *terminalSession) Stop() {
-	_ = s.host.Kill()
-	_ = s.host.Close()
+	s.recordDiagnostic("stop.request", nil, nil)
+	s.recordDiagnostic("stop.kill.complete", s.host.Kill(), nil)
+	s.recordDiagnostic("stop.close.complete", s.host.Close(), nil)
 }
 
 func (s *terminalSession) WriteInput(data string) error {
@@ -303,9 +343,11 @@ func (s *terminalSession) streamOutput() {
 			outputs.Add(string(buffer[:readBytes]))
 		}
 		if errors.Is(err, io.EOF) {
+			s.recordDiagnostic("output.read.complete", nil, nil)
 			break
 		}
 		if err != nil {
+			s.recordDiagnostic("output.read.complete", err, nil)
 			break
 		}
 	}
@@ -321,12 +363,13 @@ func (s *terminalSession) waitForExit() {
 	s.waitExitCode = exitCode
 	s.waitErr = err
 	s.waitMu.Unlock()
+	s.recordDiagnostic("process.wait.complete", err, &exitCode)
 	close(s.waitDone)
 }
 
 func (s *terminalSession) finish() {
 	s.closeOnce.Do(func() {
-		_ = s.host.Close()
+		s.recordDiagnostic("finish.close.complete", s.host.Close(), nil)
 		exitCode, waitErr := s.waitResult()
 		if waitErr != nil && exitCode == 0 {
 			exitCode = -1
@@ -335,6 +378,7 @@ func (s *terminalSession) finish() {
 			SessionID: s.id,
 			ExitCode:  exitCode,
 		})
+		s.recordDiagnostic("exit.emitted", waitErr, &exitCode)
 		if s.onExit != nil {
 			s.onExit(s)
 		}
