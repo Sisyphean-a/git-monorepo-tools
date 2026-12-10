@@ -701,7 +701,7 @@ export function RepoTerminalSurface({
         <div
           ref={viewportRef}
           className="repo-terminal-viewport"
-          style={{ position: 'absolute', top: 0, right: 0, bottom: 10, left: 0, padding: '10px 12px 0', overflow: 'hidden' }}
+          style={{ position: 'absolute', top: 10, right: 12, bottom: 10, left: 12, overflow: 'hidden' }}
         />
         {status === 'connecting' && (
           <StatusOverlay text="正在启动终端..." />
