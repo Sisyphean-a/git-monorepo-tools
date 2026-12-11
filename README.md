@@ -1,6 +1,6 @@
 # Git Monorepo Tools
 
-这是一个 Wails 桌面应用。Go 负责仓库扫描、Git 操作、终端和系统能力，React 负责界面与交互编排。
+这是一个 Wails 桌面应用。Go 负责仓库扫描、Git 操作、终端和系统能力，React 负责界面与交互编排。Windows 版支持 Windows 11，不再支持 Windows 10。
 
 ## 架构
 

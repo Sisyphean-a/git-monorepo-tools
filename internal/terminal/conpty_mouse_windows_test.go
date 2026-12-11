@@ -20,9 +20,6 @@ const piFullscreenStartupModes = "\x1b[?1049h\x1b[?2004h\x1b[?1000h\x1b[?1002h\x
 
 // TestConPTYDeliversPiMouseProtocol 固定内嵌终端的鼠标协议契约：
 // Pi 全屏启动写入的 DEC 鼠标模式必须原样到达终端侧，xterm 回传的 SGR 滚轮上报必须到达子进程 stdin。
-//
-// Failure: Windows 10 的 inbox 伪控制台两项都会丢弃（输出侧丢 1000h/1002h/1003h/1006h，输入侧丢 SGR
-// 上报），表现为内嵌终端里 Pi 全屏滚轮完全无效；随包 conpty.dll 必须同时满足两项。
 func TestConPTYDeliversPiMouseProtocol(t *testing.T) {
 	executable, err := os.Executable()
 	if err != nil {

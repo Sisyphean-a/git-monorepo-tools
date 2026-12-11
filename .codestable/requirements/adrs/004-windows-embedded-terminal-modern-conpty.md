@@ -1,13 +1,15 @@
 ---
 id: 004
 title: Windows 内嵌终端使用随包现代 ConPTY
-status: accepted
+status: superseded
 date: 2026-10-11
 scope: workspace
 supersedes: 003（仅其 ConPTY 前提与本地补回鼠标模式的子决定）
 ---
 
 # Windows 内嵌终端使用随包现代 ConPTY
+
+随包决定已退役，见[现行终端运行时](../../architecture/shared/terminal-runtime.md)；下文保留当时的原因和取舍。
 
 ## 背景
 
