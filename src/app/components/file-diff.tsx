@@ -7,7 +7,7 @@ import {
   DIFF_LINE_HEIGHT,
   DIFF_VIEWPORT_HEIGHT,
 } from '../features/diff/diff-viewport';
-import { getDiffLine, indexDiffLines, measureDiffWidth } from '../features/diff/diff-lines';
+import { getDiffLine, indexDiffLines, inlineDiffContent, measureDiffWidth } from '../features/diff/diff-lines';
 import { readErrorMessage } from '../application/repo-action-error';
 
 interface FileDiffPanelProps {
@@ -21,17 +21,14 @@ type DiffState =
   | { status: 'error'; message: string };
 
 function diffLineStyle(line: string) {
-  if (line.startsWith('@@')) {
+  if (line === '⋯') {
     return { color: C.needPull, background: `${C.needPull}12` };
   }
-  if (line.startsWith('+') && !line.startsWith('+++')) {
+  if (line.startsWith('+')) {
     return { color: C.added, background: `${C.added}10` };
   }
-  if (line.startsWith('-') && !line.startsWith('---')) {
+  if (line.startsWith('-')) {
     return { color: C.deleted, background: `${C.deleted}10` };
-  }
-  if (line.startsWith('diff ') || line.startsWith('index ') || line.startsWith('---') || line.startsWith('+++')) {
-    return { color: C.textWeak, background: 'transparent' };
   }
   return { color: C.textSecondary, background: 'transparent' };
 }
@@ -55,7 +52,7 @@ function useVirtualScrollTop(position: DiffScrollPosition | undefined, onPositio
   return { scrollTop, handleScroll };
 }
 
-function DiffContent({ content, position, onPositionChange }: { content: string; position: DiffScrollPosition | undefined; onPositionChange: (position: DiffScrollPosition) => void }) {
+function DiffContent({ content: patch, position, onPositionChange }: { content: string; position: DiffScrollPosition | undefined; onPositionChange: (position: DiffScrollPosition) => void }) {
   const body = useRef<HTMLDivElement>(null);
   const initialPosition = useRef(position);
   useLayoutEffect(() => {
@@ -63,6 +60,7 @@ function DiffContent({ content, position, onPositionChange }: { content: string;
     body.current.scrollTop = initialPosition.current?.top ?? 0;
     body.current.scrollLeft = initialPosition.current?.left ?? 0;
   }, []);
+  const content = useMemo(() => inlineDiffContent(patch), [patch]);
   const lineStarts = useMemo(() => indexDiffLines(content), [content]);
   const width = useMemo(() => measureDiffWidth(content, lineStarts), [content, lineStarts]);
   const { scrollTop, handleScroll } = useVirtualScrollTop(position, onPositionChange);

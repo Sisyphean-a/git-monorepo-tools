@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+const fileDiffContext = "--unified=3"
+
 func (s *Service) GetFileDiff(request FileDiffRequest) (FileDiff, error) {
 	if strings.TrimSpace(request.CommitHash) != "" {
 		return s.getCommitFileDiff(request)
@@ -69,7 +71,7 @@ func (s *Service) getCommitFileDiff(request FileDiffRequest) (FileDiff, error) {
 			return FileDiff{}, err
 		}
 	}
-	diffArgs := []string{"diff", "--no-ext-diff", "--find-renames", "--unified=3", base, commitHash, "--"}
+	diffArgs := []string{"diff", "--no-ext-diff", "--find-renames", fileDiffContext, base, commitHash, "--"}
 	if strings.TrimSpace(request.PreviousPath) != "" {
 		previousPath, err := normalizeDiffPath(request.PreviousPath)
 		if err != nil {
@@ -183,10 +185,10 @@ func normalizeDiffPath(value string) (string, error) {
 func (executor gitExecutor) loadFileDiff(repoPath string, file FileChange, untracked bool) (string, error) {
 	if untracked {
 		return executor.runGitAllowingExitCodeOne(repoPath, []string{
-			"diff", "--no-index", "--no-ext-diff", "--unified=3", "--", "/dev/null", file.Path,
+			"diff", "--no-index", "--no-ext-diff", fileDiffContext, "--", "/dev/null", file.Path,
 		})
 	}
-	args := []string{"diff", "--no-ext-diff", "--unified=3"}
+	args := []string{"diff", "--no-ext-diff", fileDiffContext}
 	if file.Staged {
 		args = append(args, "--cached")
 	}

@@ -1,3 +1,12 @@
+export function inlineDiffContent(patch: string) {
+  const header = /^@@+ -[^\n]*\n/gm;
+  if (!header.test(patch)) {
+    // 二进制、纯重命名或权限变更没有代码块，保留有效说明。
+    return patch.replace(/^(?:diff --|index )[^\n]*\n?/gm, '');
+  }
+  return patch.slice(header.lastIndex).replace(header, '⋯\n');
+}
+
 export function indexDiffLines(content: string) {
   if (!content) {
     return new Uint32Array(0);
