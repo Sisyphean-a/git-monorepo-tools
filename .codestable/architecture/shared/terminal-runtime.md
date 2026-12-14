@@ -12,8 +12,8 @@
 - 应用关闭时终止全部会话；Windows ConPTY 进程放入 kill-on-close Job，避免遗留子进程。每次创建 Windows 终端时，后端都必须从系统和当前用户的注册表环境变量重新构建子进程环境：新增、更新或删除变量后，新终端立即生效，已存在终端保持原值；用户 `Path` 位于系统 `Path` 之前，且 `REG_EXPAND_SZ` 值在新环境中展开。
 - 资源监控通过 `Manager.ResourceSessions` 读取当前会话的不可变元数据与原生进程身份，不创建、重启或终止会话。管理器只在锁内复制会话引用，在锁外执行 Job 查询，避免系统调用阻塞会话管理；Windows host 的查询和终止持有句柄读锁，`Wait` 在句柄写锁内回收 Job 与 Shell 句柄并记录已关闭状态，防止并发查询使用已回收或复用的句柄。级联归属、汇总及命令行隐私规则统一由 `requirements/CONTEXT.md` 定义。
 - `TerminalProtocolStateMachine` 接收交给 xterm 的输出副本、xterm 解析完成和终端输入，拥有协议快照与 Pi LF 粘贴资格；每个观察方法只返回快照是否变化，绝不筛除、改写、路由或直接写入原始输出，也不产生需要调用方执行的终端副作用。`RepoTerminalSurface` 只据此刷新诊断快照，不自行判断协议条件。状态机在 xterm `onWriteParsed` 后读取公开的受控粘贴 mode，并在 `onData` 观察键盘协商响应。为处理跨块控制序列保留的输出尾部只能补全未完成的序列，不能重新应用此前已完整匹配的协议状态。它还从 OSC 0 标题识别默认 Pi 标题；Pi 身份在其输入协议存续期间跨子进程标题保持，且仅与已确认的 Pi 输入协议组合后决定粘贴运输路径。终端诊断弹窗因此能区分“Pi 已请求”“输出待 xterm 处理”“xterm 已确认”和“已收到协商响应”。
-- Windows 内嵌终端以 Windows 11 为支持范围，直接使用系统 ConPTY 创建、缩放和关闭伪控制台，不随包分发也不回退到其他实现。Pi 写入的备用屏幕和鼠标模式必须到达 xterm，xterm 编码的 SGR 滚轮上报必须到达子进程 stdin；前端不补写模式、不伪造滚轮。
-- Pi 多行文本粘贴继续以原始 LF 送入子进程，避免每行被当作提交；切换系统 ConPTY 不改变 Pi 输入规则与协议观察。
+- Windows 内嵌终端以 Windows 11 为支持范围，使用[随包 ConPTY](../../internal/terminal/conptyassets/README.md) 创建、缩放、释放和关闭伪控制台，加载失败显式报错，不回退到系统实现。系统 ConPTY 可能丢弃 Pi 在开启 VT 输入前写出的鼠标模式；测试必须保留这个顺序，确认备用屏幕和鼠标模式到达 xterm，xterm 编码的 SGR 滚轮上报必须到达子进程 stdin；前端不补写模式、不伪造滚轮。
+- Pi 多行文本粘贴继续以原始 LF 送入子进程，避免每行被当作提交。
 - 不依赖真实时钟的后端脚本化 host 和前端假 Wails 测试负责事件先后、缓存上限和回放；快捷键与协议观察器使用纯函数测试。真实 ConPTY/PowerShell 测试仅是带 `windows && integration` 标签的 Windows 烟测。
 
 ## 正式版诊断日志

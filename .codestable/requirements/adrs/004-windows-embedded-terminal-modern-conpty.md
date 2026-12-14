@@ -1,7 +1,7 @@
 ---
 id: 004
 title: Windows 内嵌终端使用随包现代 ConPTY
-status: superseded
+status: accepted
 date: 2026-10-11
 scope: workspace
 supersedes: 003（仅其 ConPTY 前提与本地补回鼠标模式的子决定）
@@ -9,7 +9,7 @@ supersedes: 003（仅其 ConPTY 前提与本地补回鼠标模式的子决定）
 
 # Windows 内嵌终端使用随包现代 ConPTY
 
-随包决定已退役，见[现行终端运行时](../../architecture/shared/terminal-runtime.md)；下文保留当时的原因和取舍。
+2026-12-14 恢复随包决定。原背景中的 Windows 11 结论不适用于 Pi 1.10.0 的全屏启动顺序，现行支持范围和协议约束见[终端运行时](../../architecture/shared/terminal-runtime.md)。
 
 ## 背景
 
@@ -19,7 +19,7 @@ ADR-003 的前提“ConPTY 保留备用屏幕、只丢鼠标模式”在 Windows
 
 ## 决定
 
-- 随包分发 Windows Terminal 同源的 `conpty.dll` 与 `OpenConsole.exe`（`internal/terminal/conptyassets/`，MIT，来自 node-pty `third_party/conpty` 的 `win10-x64` 构建），首次创建终端时解包到用户缓存目录，`LoadLibraryEx`（`LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`）后使用 `ConptyCreatePseudoConsole`；resize、release、close 必须与创建来源同源，不能跨实现混用 HPCON。
+- 随包分发 Windows Terminal 同源的 `conpty.dll` 与 `OpenConsole.exe`（`internal/terminal/conptyassets/`，MIT，来自 node-pty `third_party/conpty` 的 `win10-x64` 和 `win10-arm64` 构建），首次创建终端时解包到用户缓存目录，`LoadLibraryEx`（`LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`）后使用 `ConptyCreatePseudoConsole`；resize、release、close 必须与创建来源同源，不能跨实现混用 HPCON。
 - 只有解包、加载或取符号失败时就让终端显式启动失败，并保留失败原因；不降级到 inbox 实现，也不静默继续。
 - 备用屏幕下向 xterm 补回鼠标模式的本地补偿、`TerminalProtocolStateMachine` 的 effects 机制及其测试全部删除：随包实现下它们已不可达，留着只会让读者以为滚轮仍依赖补偿。协议观察（诊断弹窗）与 LF 粘贴路径保留，它们与鼠标协议无关。
 - 契约由 `windows && integration` 测试固定：Pi 启动写入的六个 DEC 模式必须到达终端侧，`ESC[<64;x;yM` 必须到达子进程 stdin；接收侧原始 LF 仍保持 `0a`。
@@ -30,7 +30,7 @@ ADR-003 的前提“ConPTY 保留备用屏幕、只丢鼠标模式”在 Windows
 - 保留 inbox 静态回退：一旦随包二进制缺失或被安全软件拦下，回退会把已修复的缺陷重新带回来，而 GUI 里唯一迹象是一行日志，无法解释“有时滚不动”，因此不采用。
 - 依赖系统的 `conpty.dll`：Windows 10（含已安装 Windows Terminal 的机器）的 `System32` 没有该文件，转发无法生效，因此必须随包。
 - 代价：仓库新增约 2.5 MiB 第三方二进制，并随 go:embed 进入每个构建产物；缓存目录用内容哈希校验，损坏或写失败的资产会重新解包而不会被复用。
-- 尚未重新验证：换用随包现代 ConPTY 后，输入的 `ESC[200~`/`ESC[201~` 边界与修饰键 CSI 是否仍被吃掉，以及 LF 粘贴路径是否可以退役，需要单独验证后再决定；Windows 11 上的真实应用运行也尚未实测。
+- 鼠标协议验证不能证明粘贴边界与修饰键 CSI 同样可用，保留原始 LF 粘贴路径。
 
 ## 代码锚点
 

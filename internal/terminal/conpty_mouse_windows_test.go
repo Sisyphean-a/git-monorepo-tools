@@ -16,7 +16,7 @@ import (
 const conPTYProbeEnv = "GITMONOREPOTOOLS_CONPTY_PROBE"
 
 // piFullscreenStartupModes 是 Pi TuiAltScreen 进入全屏时的原始写入序列。
-const piFullscreenStartupModes = "\x1b[?1049h\x1b[?2004h\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h"
+const piFullscreenStartupModes = "\x1b[?1049h\x1b[?7l\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1004h\x1b[?1006h"
 
 // TestConPTYDeliversPiMouseProtocol 固定内嵌终端的鼠标协议契约：
 // Pi 全屏启动写入的 DEC 鼠标模式必须原样到达终端侧，xterm 回传的 SGR 滚轮上报必须到达子进程 stdin。
@@ -65,17 +65,19 @@ func TestConPTYDeliversPiMouseProtocol(t *testing.T) {
 	output.waitFor(t, "3c36343b31303b354d")
 }
 
-// TestConPTYVTInputProbeChild 只在探针模式下执行：打开 VT 输入、写出 Pi 启动模式并回显收到的字节。
+// TestConPTYVTInputProbeChild 仅在探针模式下模拟 Pi 全屏启动并回显输入。
 func TestConPTYVTInputProbeChild(t *testing.T) {
 	if os.Getenv(conPTYProbeEnv) != "1" {
 		t.Skip("only runs as the pseudo console probe child")
 	}
+	// Pi 在开启 VT 输入之前请求鼠标跟踪；颠倒顺序会漏掉系统 ConPTY 丢弃鼠标模式的回归。
+	_, _ = os.Stdout.WriteString(piFullscreenStartupModes)
 	if err := windows.SetConsoleMode(windows.Stdin, windows.ENABLE_VIRTUAL_TERMINAL_INPUT); err != nil {
 		fmt.Fprintf(os.Stderr, "set VT input mode: %v\n", err)
 		os.Exit(2)
 	}
 
-	_, _ = os.Stdout.WriteString(piFullscreenStartupModes + "READY\r\n")
+	_, _ = os.Stdout.WriteString("\x1b[?2004hREADY\r\n")
 	buffer := make([]byte, 256)
 	for {
 		read, err := os.Stdin.Read(buffer)
