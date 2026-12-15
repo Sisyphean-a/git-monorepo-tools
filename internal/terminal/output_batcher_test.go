@@ -9,7 +9,7 @@ import (
 func TestTerminalOutputBatcherFlushesOnSizeThreshold(t *testing.T) {
 	var chunks []string
 	batcher := newTerminalOutputBatcherWithConfig("term-1", func(_ string, payload any) {
-		event := payload.(terminalOutputEvent)
+		event := payload.(OutputEvent)
 		chunks = append(chunks, event.Chunk)
 	}, time.Hour, 12)
 
@@ -30,7 +30,7 @@ func TestTerminalOutputBatcherFlushesOnSizeThreshold(t *testing.T) {
 func TestTerminalOutputBatcherFlushesOnTimer(t *testing.T) {
 	var chunks []string
 	batcher := newTerminalOutputBatcherWithConfig("term-1", func(_ string, payload any) {
-		event := payload.(terminalOutputEvent)
+		event := payload.(OutputEvent)
 		chunks = append(chunks, event.Chunk)
 	}, 10*time.Millisecond, 1024)
 
@@ -51,7 +51,7 @@ func TestTerminalOutputBatcherPressureCollapsesManyChunks(t *testing.T) {
 	var payload strings.Builder
 	batcher := newTerminalOutputBatcherWithConfig("term-1", func(_ string, event any) {
 		emits++
-		payload.WriteString(event.(terminalOutputEvent).Chunk)
+		payload.WriteString(event.(OutputEvent).Chunk)
 	}, time.Hour, 64*1024)
 
 	for i := 0; i < 4096; i++ {

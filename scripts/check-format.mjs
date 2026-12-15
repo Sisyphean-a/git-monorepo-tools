@@ -8,7 +8,7 @@ export function checkFormatting(root) {
   const issues = [];
   for (const file of files) {
     // Rule: Wails 绑定保持生成器原样；Markdown 的行尾空格可能表示硬换行，不套用源码空白规则。
-    if (file.startsWith('frontend/wailsjs/') || !/\.(go|tsx?|[cm]?js|json|css|html|ya?ml)$/.test(file)) continue;
+    if (file.startsWith('frontend/bindings/') || !/\.(go|tsx?|[cm]?js|json|css|html|ya?ml)$/.test(file)) continue;
     const lines = readFileSync(resolve(root, file), 'utf8').split(/\r?\n/);
     lines.forEach((line, index) => {
       if (/[\t ]+$/.test(line)) issues.push(`${file}:${index + 1}: 行尾空白`);

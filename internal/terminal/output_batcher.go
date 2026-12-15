@@ -121,7 +121,7 @@ func (b *terminalOutputBatcher) emitPayload(payload string) {
 	if payload == "" {
 		return
 	}
-	b.emit(terminalOutputEventName, terminalOutputEvent{
+	b.emit(OutputEventName, OutputEvent{
 		SessionID: b.sessionID,
 		Chunk:     payload,
 	})

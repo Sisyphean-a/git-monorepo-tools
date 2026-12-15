@@ -374,7 +374,7 @@ func (s *terminalSession) finish() {
 		if waitErr != nil && exitCode == 0 {
 			exitCode = -1
 		}
-		s.emit(terminalExitEventName, terminalExitEvent{
+		s.emit(ExitEventName, ExitEvent{
 			SessionID: s.id,
 			ExitCode:  exitCode,
 		})

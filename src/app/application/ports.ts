@@ -163,10 +163,11 @@ export interface RepoInteractionBackend {
   resizeTerminal(sessionId: string, cols: number, rows: number): Promise<void>;
 }
 
+export type RuntimeEventName = 'background-task-state' | 'repo-command-output' | 'repo-terminal-output' | 'repo-terminal-exit';
 export type RuntimeEventHandler = (payload: unknown) => void;
 
 export interface RuntimeBackend {
-  onEvent(event: string, handler: RuntimeEventHandler): () => void;
+  onEvent(event: RuntimeEventName, handler: RuntimeEventHandler): () => void;
   recordTerminalDiagnostic(event: TerminalDiagnosticEvent): Promise<void>;
   readClipboardImagePath(): Promise<string | null>;
   readClipboardText(): Promise<string>;

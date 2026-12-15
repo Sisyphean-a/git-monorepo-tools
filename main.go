@@ -6,15 +6,28 @@ import (
 
 	"git-monorepo-tools/internal/diagnostics"
 	"git-monorepo-tools/internal/terminal"
+	"git-monorepo-tools/snapshot"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 //go:embed all:dist
 var assets embed.FS
+
+func init() {
+	application.RegisterEvent[terminal.OutputEvent](terminal.OutputEventName)
+	application.RegisterEvent[terminal.ExitEvent](terminal.ExitEventName)
+	application.RegisterEvent[snapshot.BackgroundTaskState]("background-task-state")
+	application.RegisterEvent[CommandOutput]("repo-command-output")
+}
+
+func windowTheme(text *uint32) *application.WindowTheme {
+	return &application.WindowTheme{
+		TitleBarColour:  application.NewRGBPtr(0x10, 0x18, 0x24),
+		TitleTextColour: text,
+		BorderColour:    application.NewRGBPtr(0x25, 0x32, 0x44),
+	}
+}
 
 func main() {
 	app, err := NewApp()
@@ -32,31 +45,28 @@ func main() {
 	}
 	app.recordTerminalEvent(record)
 
-	err = wails.Run(&options.App{
-		Title:  "Git Monorepo Tools",
-		Width:  1440,
-		Height: 900,
-		AssetServer: &assetserver.Options{
-			Assets: assets,
+	const title = "Git Monorepo Tools"
+	host := application.New(application.Options{
+		Name:     title,
+		Services: []application.Service{application.NewService(app)},
+		Assets:   application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+	})
+	host.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title: title, Width: 1440, Height: 900,
+		URL:             "/",
+		DevToolsEnabled: true,
+		KeyBindings: map[string]func(application.Window){
+			"Ctrl+Shift+F12": func(window application.Window) { window.OpenDevTools() },
 		},
-		// 深色标题栏使用前端主题的 panel1（#101824），非激活态文字弱化以区分窗口焦点
-		Windows: &windows.Options{
-			Theme: windows.Dark,
-			CustomTheme: &windows.ThemeSettings{
-				DarkModeTitleBar:          windows.RGB(0x10, 0x18, 0x24),
-				DarkModeTitleBarInactive:  windows.RGB(0x10, 0x18, 0x24),
-				DarkModeTitleText:         windows.RGB(0xdd, 0xeb, 0xff),
-				DarkModeTitleTextInactive: windows.RGB(0x5f, 0x70, 0x84),
-				DarkModeBorder:            windows.RGB(0x25, 0x32, 0x44),
-				DarkModeBorderInactive:    windows.RGB(0x25, 0x32, 0x44),
+		Windows: application.WindowsWindow{
+			Theme: application.Dark,
+			CustomTheme: application.ThemeSettings{
+				DarkModeActive:   windowTheme(application.NewRGBPtr(0xdd, 0xeb, 0xff)),
+				DarkModeInactive: windowTheme(application.NewRGBPtr(0x5f, 0x70, 0x84)),
 			},
 		},
-		OnStartup:  app.startup,
-		OnShutdown: app.shutdown,
-		Bind: []interface{}{
-			app,
-		},
 	})
+	err = host.Run()
 	if localDiagnostics != nil {
 		if closeErr := localDiagnostics.Close(); closeErr != nil {
 			log.Printf("关闭本机诊断入口失败：%v", closeErr)

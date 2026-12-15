@@ -12,7 +12,7 @@ import (
 	"git-monorepo-tools/internal/monitor"
 	"git-monorepo-tools/internal/terminal"
 	"git-monorepo-tools/snapshot"
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type workspaceService interface {
@@ -39,7 +39,7 @@ type workspaceService interface {
 }
 
 type desktopGateway interface {
-	PickFolder(context.Context) (string, error)
+	PickFolder() (string, error)
 	OpenFolder(string) error
 	OpenLocalPath(string) error
 	RevealInExplorer(string) error
@@ -61,7 +61,7 @@ type terminalGateway interface {
 }
 
 type App struct {
-	ctx               context.Context
+	emit              terminal.Emitter
 	workspace         workspaceService
 	desktop           desktopGateway
 	terminals         terminalGateway
@@ -83,6 +83,9 @@ func NewApp() (*App, error) {
 		return nil, err
 	}
 	app := newApp(snapshot.NewService(root), desktop.New())
+	app.emit = func(name string, payload any) {
+		application.Get().Event.Emit(name, payload)
+	}
 	app.terminalLog = terminal.NewDiagnosticLog(filepath.Join(cacheDir, "git-monorepo-tools", "logs"))
 	return app, nil
 }
@@ -90,8 +93,8 @@ func NewApp() (*App, error) {
 func newApp(workspace workspaceService, desktopClient desktopGateway) *App {
 	app := &App{workspace: workspace, desktop: desktopClient, docker: snapshot.NewDockerProjects()}
 	app.backgroundTasks = snapshot.NewBackgroundTasks(func(state snapshot.BackgroundTaskState) {
-		if app.ctx != nil {
-			wruntime.EventsEmit(app.ctx, "background-task-state", state)
+		if app.emit != nil {
+			app.emit("background-task-state", state)
 		}
 	})
 	app.monitor = monitor.NewSampler(func() []monitor.TerminalScope {
@@ -112,12 +115,9 @@ func newApp(workspace workspaceService, desktopClient desktopGateway) *App {
 	return app
 }
 
-func (a *App) startup(ctx context.Context) {
-	a.ctx = ctx
+func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.recordTerminalEvent(terminal.DiagnosticEvent{FrontendDiagnostic: terminal.FrontendDiagnostic{Event: "app.start"}})
-	a.terminals = terminal.NewManager(func(name string, payload any) {
-		wruntime.EventsEmit(ctx, name, payload)
-	}, a.recordTerminalEvent)
+	a.terminals = terminal.NewManager(a.emit, a.recordTerminalEvent)
 	a.monitor.Start()
 	maintenanceCtx, cancel := context.WithCancel(ctx)
 	a.maintenanceCancel = cancel
@@ -135,9 +135,10 @@ func (a *App) startup(ctx context.Context) {
 			}
 		}
 	}()
+	return nil
 }
 
-func (a *App) shutdown(context.Context) {
+func (a *App) ServiceShutdown() error {
 	if a.monitor != nil {
 		a.monitor.Stop()
 	}
@@ -160,6 +161,7 @@ func (a *App) shutdown(context.Context) {
 		a.terminals.CloseAll()
 	}
 	a.recordTerminalEvent(terminal.DiagnosticEvent{FrontendDiagnostic: terminal.FrontendDiagnostic{Event: "app.stop"}})
+	return nil
 }
 
 func (a *App) recordTerminalEvent(event terminal.DiagnosticEvent) {
@@ -181,7 +183,7 @@ func (a *App) RecordTerminalDiagnostic(event terminal.FrontendDiagnostic) error 
 	return a.terminalLog.Write("frontend", terminal.DiagnosticEvent{FrontendDiagnostic: event})
 }
 
-// GetResourceMonitorState 返回采样器的只读视图，并续租面板观察窗口；采样生命周期由 startup/shutdown 拥有。
+// GetResourceMonitorState 返回采样器的只读视图，并续租面板观察窗口；采样生命周期由 ServiceStartup/ServiceShutdown 拥有。
 func (a *App) GetResourceMonitorState() (monitor.State, error) {
 	if a.monitor == nil {
 		return monitor.State{}, errors.New("资源监控尚未初始化")
@@ -249,15 +251,17 @@ func (a *App) GenerateCommitMessage(repoID string, request snapshot.Request, set
 	return a.workspace.GenerateCommitMessage(repoID, request, settings)
 }
 
+type CommandOutput struct {
+	StreamID string `json:"streamId"`
+	Chunk    string `json:"chunk"`
+}
+
 func (a *App) RunRepoCommand(request snapshot.RepoCommandRequest) (snapshot.RepoCommandResult, error) {
 	if request.StreamID == "" {
 		return a.workspace.RunRepoCommand(request)
 	}
 	return a.workspace.StreamRepoCommand(request, func(chunk string) {
-		wruntime.EventsEmit(a.ctx, "repo-command-output", map[string]string{
-			"streamId": request.StreamID,
-			"chunk":    chunk,
-		})
+		a.emit("repo-command-output", CommandOutput{StreamID: request.StreamID, Chunk: chunk})
 	})
 }
 
@@ -302,7 +306,7 @@ func (a *App) ForgetBackgroundTask(repoID, taskID string) error {
 }
 
 func (a *App) PickFolder() (string, error) {
-	return a.desktop.PickFolder(a.ctx)
+	return a.desktop.PickFolder()
 }
 
 func (a *App) OpenFolder(path string) error {

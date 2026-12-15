@@ -101,12 +101,12 @@ func TestTerminalSessionFlushesStartupOutputBeforeExitAndCleansManager(t *testin
 		mu.Lock()
 		defer mu.Unlock()
 		switch event := payload.(type) {
-		case terminalOutputEvent:
-			if name == terminalOutputEventName {
+		case OutputEvent:
+			if name == OutputEventName {
 				events = append(events, "output:"+event.Chunk)
 			}
-		case terminalExitEvent:
-			if name == terminalExitEventName {
+		case ExitEvent:
+			if name == ExitEventName {
 				events = append(events, "exit:"+strconv.Itoa(event.ExitCode))
 			}
 		}

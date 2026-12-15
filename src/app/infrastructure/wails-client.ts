@@ -1,4 +1,6 @@
-import type { AppSettings, AppSnapshot, CommitDetail, FileChange, FileDiff, HistoryScope, RepoCommandResult, RepoFileContent, RepoHistoryPage, RepoLog, RepoMutationAction, RepoSnapshotUpdate, RepoTreeEntry, TerminalSessionInfo, WorkspaceBootstrap } from '../domain/types.js';
+import * as App from '../../../frontend/bindings/git-monorepo-tools/app';
+import type { Request as SnapshotRequest } from '../../../frontend/bindings/git-monorepo-tools/snapshot/models';
+import type { AppSettings, AppSnapshot, CommitDetail, FileChange, RepoHistoryPage, RepoMutationAction, RepoSnapshotUpdate, RepoTreeEntry, WorkspaceBootstrap } from '../domain/types.js';
 import type {
   BatchResponse,
   BackgroundTaskBackend,
@@ -19,102 +21,9 @@ import type {
   WorkspaceBackend,
 } from '../application/ports.js';
 
-interface SnapshotRequest {
-  scanRoots: AppSettings['scanRoots'];
-  ignoredRepoPaths: AppSettings['ignoredRepoPaths'];
-  concurrency: AppSettings['gitBehavior']['concurrency'];
-  pullStrategy: AppSettings['gitBehavior']['pullStrategy'];
-  pushStrategy: AppSettings['gitBehavior']['pushStrategy'];
-  timeoutSeconds: AppSettings['gitBehavior']['timeoutSeconds'];
-  refreshRemotes: boolean;
-  proxy: AppSettings['gitBehavior']['proxy'];
-  repoPath?: string;
-  repoCategory?: string;
-  historyScope?: HistoryScope;
-  historyRefs?: string[];
-}
-
-type WailsSnapshotBinding = (request: SnapshotRequest) => Promise<AppSnapshot>;
-type WailsBootstrapBinding = (request: SnapshotRequest) => Promise<WorkspaceBootstrap>;
-type WailsRepoActionRequest = {
-  fileId?: string;
-  filePath?: string;
-  message?: string;
-  repoPath?: string;
-  repoCategory?: string;
-};
-type WailsRepoCommandRequest = {
-  repoPath: string;
-  command: string;
-  streamId?: string;
-  proxy: AppSettings['gitBehavior']['proxy'];
-};
-type WailsTerminalSessionRequest = {
-  repoId: string;
-  repoPath: string;
-  cols?: number;
-  rows?: number;
-};
-type WailsFileDiffRequest = {
-  repoId: string;
-  snapshot: SnapshotRequest;
-  filePath: string;
-  previousPath?: string;
-  status: FileDiffRequest['status'];
-  staged: boolean;
-  untracked: boolean;
-  commitHash?: string;
-  parentHash?: string;
-};
-
-type WailsBindings = {
-  GetDockerProject?: DockerBackend['getDockerProject'];
-  StartDockerOperation?: DockerBackend['startDockerOperation'];
-  GetDockerOperation?: DockerBackend['getDockerOperation'];
-  ReadDockerLogs?: DockerBackend['readDockerLogs'];
-  ListBackgroundTasks?: BackgroundTaskBackend['listBackgroundTasks'];
-  StartBackgroundTask?: BackgroundTaskBackend['startBackgroundTask'];
-  StopBackgroundTask?: BackgroundTaskBackend['stopBackgroundTask'];
-  ReadBackgroundTaskLog?: BackgroundTaskBackend['readBackgroundTaskLog'];
-  ForgetBackgroundTask?: BackgroundTaskBackend['forgetBackgroundTask'];
-  GetResourceMonitorState?: () => Promise<import('../domain/resource-monitor.js').ResourceMonitorState>;
-  SetReadActivity?: (repoId: string, fileBrowserActive: boolean) => Promise<void>;
-  GetWorkspaceBootstrap: WailsBootstrapBinding;
-  GetSnapshot: WailsSnapshotBinding;
-  RefreshRepo: (repoId: string, request: SnapshotRequest) => Promise<RepoSnapshotUpdate>;
-  MutateRepo: (repoId: string, action: string, request: SnapshotRequest, body: WailsRepoActionRequest) => Promise<RepoSnapshotUpdate>;
-  RunBatch: (operation: 'pull' | 'push', request: SnapshotRequest) => Promise<BatchResponse>;
-  GetRepoLog: (repoId: string, request: SnapshotRequest) => Promise<RepoLog>;
-  GetRepoHistory: (repoId: string, request: SnapshotRequest, offset: number, limit: number) => Promise<RepoHistoryPage>;
-  GetCommitDetail: (repoId: string, request: SnapshotRequest, hash: string) => Promise<CommitDetail>;
-  ListRepoDirectory?: (repoId: string, request: SnapshotRequest, path: string) => Promise<RepoTreeEntry[]>;
-  ReadRepoFile?: (repoId: string, request: SnapshotRequest, path: string) => Promise<RepoFileContent>;
-  ReadRepoFileIfChanged?: (repoId: string, request: SnapshotRequest, path: string, revision: string) => Promise<RepoFileContent | null>;
-  GetWorkingDiffFiles?: (repoId: string, request: SnapshotRequest) => Promise<FileChange[]>;
-  GetFileDiff: (request: WailsFileDiffRequest) => Promise<FileDiff>;
-  RunRepoCommand: (request: WailsRepoCommandRequest) => Promise<RepoCommandResult>;
-  StopRepoCommand: (streamId: string) => Promise<void>;
-  EnsureTerminalSession: (request: WailsTerminalSessionRequest) => Promise<TerminalSessionInfo>;
-  CreateTerminalSession: (request: WailsTerminalSessionRequest) => Promise<TerminalSessionInfo>;
-  RestartTerminalSession: (sessionId: string, cols: number, rows: number) => Promise<TerminalSessionInfo>;
-  CloseTerminalSession: (sessionId: string) => Promise<void>;
-  RecordTerminalDiagnostic: (event: TerminalDiagnosticEvent) => Promise<void>;
-  WriteTerminalInput: (sessionId: string, data: string) => Promise<void>;
-  ResizeTerminal: (sessionId: string, cols: number, rows: number) => Promise<void>;
-  GenerateCommitMessage: (
-    repoId: string,
-    request: SnapshotRequest,
-    aiCommit: AppSettings['aiCommit'],
-  ) => Promise<string>;
-  OpenFolder: (path: string) => Promise<void>;
-  OpenLocalPath?: (path: string) => Promise<void>;
-  RevealInExplorer?: (path: string) => Promise<void>;
-  OpenTerminal: (path: string) => Promise<void>;
-  OpenConflicts: (path: string) => Promise<void>;
-  PickFolder: () => Promise<string>;
-  ReadClipboardImagePath?: () => Promise<string>;
-  ReadClipboardText?: () => Promise<string>;
-};
+import type { ResourceMonitorState } from '../domain/resource-monitor.js';
+import type { BackgroundTaskState } from '../domain/background-task.js';
+import type { DockerOperation, DockerProject } from '../domain/docker-project.js';
 
 const WAILS_REPO_ACTIONS = new Set<RepoMutationAction>([
   'stage-all',
@@ -150,60 +59,21 @@ function buildSnapshotRequest(
   };
 }
 
-function getWailsBindings(): WailsBindings {
-  if (typeof window === 'undefined') {
-    throw new Error('当前环境不支持 Wails 绑定');
-  }
-  const binding = window.go?.main?.App as Partial<WailsBindings> | undefined;
-  if (!binding) {
-    throw new Error('Wails 绑定不可用');
-  }
-  if (
-    typeof binding.GetWorkspaceBootstrap !== 'function'
-    || typeof binding.GetSnapshot !== 'function'
-    || typeof binding.RefreshRepo !== 'function'
-    || typeof binding.MutateRepo !== 'function'
-    || typeof binding.RunBatch !== 'function'
-    || typeof binding.GetRepoLog !== 'function'
-    || typeof binding.GetRepoHistory !== 'function'
-    || typeof binding.GetCommitDetail !== 'function'
-    || typeof binding.RunRepoCommand !== 'function'
-    || typeof binding.StopRepoCommand !== 'function'
-    || typeof binding.EnsureTerminalSession !== 'function'
-    || typeof binding.RestartTerminalSession !== 'function'
-    || typeof binding.WriteTerminalInput !== 'function'
-    || typeof binding.ResizeTerminal !== 'function'
-    || typeof binding.GenerateCommitMessage !== 'function'
-    || typeof binding.OpenFolder !== 'function'
-    || typeof binding.OpenTerminal !== 'function'
-    || typeof binding.OpenConflicts !== 'function'
-    || typeof binding.PickFolder !== 'function'
-  ) {
-    throw new Error('Wails 绑定不完整');
-  }
-  return binding as WailsBindings;
-}
-
+// Go 绑定将枚举生成为 string、切片生成为可空数组；仅在桥接边界收窄到业务契约。
 export async function fetchResourceMonitorState() {
-  const binding = getWailsBindings().GetResourceMonitorState;
-  if (typeof binding !== 'function') throw new Error('Wails 资源监控绑定不可用');
-  return binding();
+  return await App.GetResourceMonitorState() as ResourceMonitorState;
 }
 
 export async function setReadActivity(repoId: string, fileBrowserActive: boolean) {
-  const binding = getWailsBindings().SetReadActivity;
-  if (typeof binding !== 'function') {
-    throw new Error('Wails 读取资源生命周期绑定不可用');
-  }
-  return binding(repoId, fileBrowserActive);
+  return App.SetReadActivity(repoId, fileBrowserActive);
 }
 
 export async function fetchWorkspaceBootstrap(settings?: AppSettings) {
-  return getWailsBindings().GetWorkspaceBootstrap(buildSnapshotRequest(settings));
+  return await App.GetWorkspaceBootstrap(buildSnapshotRequest(settings)) as WorkspaceBootstrap;
 }
 
 export async function fetchSnapshot(settings?: AppSettings, options?: SnapshotFetchOptions) {
-  return getWailsBindings().GetSnapshot(buildSnapshotRequest(settings, options));
+  return await App.GetSnapshot(buildSnapshotRequest(settings, options)) as AppSnapshot;
 }
 
 export async function refreshRepo(
@@ -212,23 +82,24 @@ export async function refreshRepo(
   options?: SnapshotFetchOptions,
   target?: RepoRefreshTarget,
 ) {
-  return getWailsBindings().RefreshRepo(repoId, buildSnapshotRequest(settings, options, target));
+  return await App.RefreshRepo(repoId, buildSnapshotRequest(settings, options, target)) as RepoSnapshotUpdate;
 }
 
 export async function mutateRepo(repoId: string, action: RepoMutationAction, settings?: AppSettings, body?: Record<string, unknown>) {
-  const binding = getWailsBindings();
   if (!WAILS_REPO_ACTIONS.has(action)) {
     throw new Error(`未迁移的仓库动作：${action}`);
   }
-  return binding.MutateRepo(repoId, action, buildSnapshotRequest(settings), (body ?? {}) as WailsRepoActionRequest);
+  return await App.MutateRepo(repoId, action, buildSnapshotRequest(settings), {
+    fileId: '', filePath: '', message: '', repoPath: '', repoCategory: '', ...body,
+  }) as RepoSnapshotUpdate;
 }
 
 export async function runBatch(operation: 'pull' | 'push', settings?: AppSettings) {
-  return getWailsBindings().RunBatch(operation, buildSnapshotRequest(settings));
+  return await App.RunBatch(operation, buildSnapshotRequest(settings)) as BatchResponse;
 }
 
 export async function fetchRepoLog(repoId: string, settings: AppSettings) {
-  return getWailsBindings().GetRepoLog(repoId, buildSnapshotRequest(settings));
+  return App.GetRepoLog(repoId, buildSnapshotRequest(settings));
 }
 
 export async function fetchRepoHistory({ repoId, offset, limit, settings, scope, refs }: RepoHistoryRequest) {
@@ -237,51 +108,31 @@ export async function fetchRepoHistory({ repoId, offset, limit, settings, scope,
     historyScope: scope,
     historyRefs: refs,
   };
-  return getWailsBindings().GetRepoHistory(repoId, request, offset, limit);
+  return await App.GetRepoHistory(repoId, request, offset, limit) as RepoHistoryPage;
 }
 
 export async function fetchCommitDetail({ repoId, hash, settings }: CommitDetailRequest) {
-  return getWailsBindings().GetCommitDetail(repoId, buildSnapshotRequest(settings), hash);
+  return await App.GetCommitDetail(repoId, buildSnapshotRequest(settings), hash) as CommitDetail;
 }
 
 export async function listRepoDirectory({ repoId, path, settings, target }: RepoFileRequest) {
-  const binding = getWailsBindings().ListRepoDirectory;
-  if (typeof binding !== 'function') {
-    throw new Error('Wails 仓库目录绑定不可用');
-  }
-  return binding(repoId, buildSnapshotRequest(settings, undefined, target), path);
+  return await App.ListRepoDirectory(repoId, buildSnapshotRequest(settings, undefined, target), path) as RepoTreeEntry[];
 }
 
 export async function readRepoFile({ repoId, path, settings, target }: RepoFileRequest) {
-  const binding = getWailsBindings().ReadRepoFile;
-  if (typeof binding !== 'function') {
-    throw new Error('Wails 仓库文件绑定不可用');
-  }
-  return binding(repoId, buildSnapshotRequest(settings, undefined, target), path);
+  return App.ReadRepoFile(repoId, buildSnapshotRequest(settings, undefined, target), path);
 }
 
 export async function readRepoFileIfChanged({ repoId, path, settings, target }: RepoFileRequest, revision: string) {
-  const binding = getWailsBindings().ReadRepoFileIfChanged;
-  if (typeof binding !== 'function') {
-    throw new Error('Wails 仓库文件版本绑定不可用');
-  }
-  return binding(repoId, buildSnapshotRequest(settings, undefined, target), path, revision);
+  return App.ReadRepoFileIfChanged(repoId, buildSnapshotRequest(settings, undefined, target), path, revision);
 }
 
 export async function fetchWorkingDiffFiles({ repoId, settings, target }: WorkingDiffFilesRequest) {
-  const binding = getWailsBindings().GetWorkingDiffFiles;
-  if (typeof binding !== 'function') {
-    throw new Error('Wails 工作区差异文件绑定不可用');
-  }
-  return binding(repoId, buildSnapshotRequest(settings, undefined, target));
+  return await App.GetWorkingDiffFiles(repoId, buildSnapshotRequest(settings, undefined, target)) as FileChange[];
 }
 
 export async function fetchFileDiff({ repoId, filePath, previousPath, status, staged, untracked, commitHash, parentHash, settings, target }: FileDiffRequest) {
-  const binding = getWailsBindings().GetFileDiff;
-  if (typeof binding !== 'function') {
-    throw new Error('Wails 文件差异绑定不可用');
-  }
-  return binding({
+  return App.GetFileDiff({
     repoId,
     snapshot: buildSnapshotRequest(settings, undefined, target),
     filePath,
@@ -295,7 +146,7 @@ export async function fetchFileDiff({ repoId, filePath, previousPath, status, st
 }
 
 export async function runRepoCommand({ repoPath, command, streamId, settings }: RepoCommandRequest) {
-  return getWailsBindings().RunRepoCommand({
+  return App.RunRepoCommand({
     repoPath,
     command,
     streamId,
@@ -305,133 +156,98 @@ export async function runRepoCommand({ repoPath, command, streamId, settings }: 
 
 // Failure: 命令已结束或 streamId 未知时后端显式报错，界面据此提示而不是假装终止成功。
 export async function stopRepoCommand(streamId: string) {
-  return getWailsBindings().StopRepoCommand(streamId);
+  return App.StopRepoCommand(streamId);
 }
 
 export async function ensureTerminalSession({ repoId, repoPath, cols, rows }: TerminalSessionRequest) {
-  return getWailsBindings().EnsureTerminalSession({ repoId, repoPath, cols, rows });
+  return App.EnsureTerminalSession({ repoId, repoPath, cols, rows });
 }
 
 export async function createTerminalSession({ repoId, repoPath, cols, rows }: TerminalSessionRequest) {
-  return getWailsBindings().CreateTerminalSession({ repoId, repoPath, cols, rows });
+  return App.CreateTerminalSession({ repoId, repoPath, cols, rows });
 }
 
 export async function restartTerminalSession(sessionId: string, cols: number, rows: number) {
-  return getWailsBindings().RestartTerminalSession(sessionId, cols, rows);
+  return App.RestartTerminalSession(sessionId, cols, rows);
 }
 
 export async function closeTerminalSession(sessionId: string) {
-  return getWailsBindings().CloseTerminalSession(sessionId);
+  return App.CloseTerminalSession(sessionId);
 }
 
 export async function recordTerminalDiagnostic(event: TerminalDiagnosticEvent) {
-  const binding = getWailsBindings().RecordTerminalDiagnostic;
-  if (typeof binding !== 'function') throw new Error('Wails 终端诊断日志绑定不可用');
-  return binding(event);
+  return App.RecordTerminalDiagnostic(event);
 }
 
 export async function writeTerminalInput(sessionId: string, data: string) {
-  return getWailsBindings().WriteTerminalInput(sessionId, data);
+  return App.WriteTerminalInput(sessionId, data);
 }
 
 export async function resizeTerminal(sessionId: string, cols: number, rows: number) {
-  return getWailsBindings().ResizeTerminal(sessionId, cols, rows);
+  return App.ResizeTerminal(sessionId, cols, rows);
 }
 
 export async function openLocalPath(path: string) {
-  const binding = getWailsBindings().OpenLocalPath;
-  if (typeof binding !== 'function') {
-    throw new Error('Wails 本地路径打开绑定不可用');
-  }
-  return binding(path);
+  return App.OpenLocalPath(path);
 }
 
 export async function revealInExplorer(path: string) {
-  const binding = getWailsBindings().RevealInExplorer;
-  if (typeof binding !== 'function') {
-    throw new Error('Wails 资源管理器定位绑定不可用');
-  }
-  return binding(path);
+  return App.RevealInExplorer(path);
 }
 
 export async function invokeLocalRepoAction(action: LocalRepoAction, path: string) {
-  const binding = getWailsBindings();
   if (action === 'open-folder') {
-    return binding.OpenFolder(path);
+    return App.OpenFolder(path);
   }
   if (action === 'open-terminal') {
-    return binding.OpenTerminal(path);
+    return App.OpenTerminal(path);
   }
-  return binding.OpenConflicts(path);
+  return App.OpenConflicts(path);
 }
 
 export async function generateCommitMessage(repoId: string, settings: AppSettings) {
-  return getWailsBindings().GenerateCommitMessage(repoId, buildSnapshotRequest(settings), settings.aiCommit);
+  return App.GenerateCommitMessage(repoId, buildSnapshotRequest(settings), settings.aiCommit);
 }
 
 export async function pickFolder() {
-  const path = await getWailsBindings().PickFolder();
+  const path = await App.PickFolder();
   return path || null;
 }
 
 export async function readClipboardImagePath() {
-  const binding = getWailsBindings().ReadClipboardImagePath;
-  if (typeof binding !== 'function') {
-    throw new Error('Wails 图片剪贴板绑定不可用');
-  }
-  const path = await binding();
+  const path = await App.ReadClipboardImagePath();
   return path || null;
 }
 
 export async function readClipboardText() {
-  const binding = getWailsBindings().ReadClipboardText;
-  if (typeof binding !== 'function') {
-    throw new Error('Wails 文本剪贴板绑定不可用');
-  }
-  return binding();
+  return App.ReadClipboardText();
 }
 
 export async function listBackgroundTasks() {
-  const binding = getWailsBindings().ListBackgroundTasks;
-  if (!binding) throw new Error('Wails 后台任务列表绑定不可用');
-  return binding();
+  return await App.ListBackgroundTasks() as BackgroundTaskState[];
 }
 
 export async function startBackgroundTask(request: import('../domain/background-task.js').BackgroundTaskRequest) {
-  const binding = getWailsBindings().StartBackgroundTask;
-  if (!binding) throw new Error('Wails 后台任务启动绑定不可用');
-  return binding(request);
+  return await App.StartBackgroundTask(request) as BackgroundTaskState;
 }
 
 export async function stopBackgroundTask(repoId: string, taskId: string) {
-  const binding = getWailsBindings().StopBackgroundTask;
-  if (!binding) throw new Error('Wails 后台任务停止绑定不可用');
-  return binding(repoId, taskId);
+  return App.StopBackgroundTask(repoId, taskId);
 }
 
 export async function readBackgroundTaskLog(repoId: string, taskId: string, runId: number, cursor: number) {
-  const binding = getWailsBindings().ReadBackgroundTaskLog;
-  if (!binding) throw new Error('Wails 后台任务日志绑定不可用');
-  return binding(repoId, taskId, runId, cursor);
+  return App.ReadBackgroundTaskLog(repoId, taskId, runId, cursor);
 }
 
 export async function forgetBackgroundTask(repoId: string, taskId: string) {
-  const binding = getWailsBindings().ForgetBackgroundTask;
-  if (!binding) throw new Error('Wails 后台任务删除绑定不可用');
-  return binding(repoId, taskId);
-}
-
-function dockerBinding<K extends 'GetDockerProject' | 'StartDockerOperation' | 'GetDockerOperation' | 'ReadDockerLogs'>(key: K): NonNullable<WailsBindings[K]> {
-  const binding = getWailsBindings()[key];
-  if (!binding) throw new Error('Wails Docker 绑定不可用');
-  return binding;
+  return App.ForgetBackgroundTask(repoId, taskId);
 }
 
 export const wailsClient: WorkspaceBackend & RepoInteractionBackend & ResourceMonitorBackend & BackgroundTaskBackend & DockerBackend = {
-  getDockerProject: async (...args) => dockerBinding('GetDockerProject')(...args),
-  startDockerOperation: async (...args) => dockerBinding('StartDockerOperation')(...args),
-  getDockerOperation: async (...args) => dockerBinding('GetDockerOperation')(...args),
-  readDockerLogs: async (...args) => dockerBinding('ReadDockerLogs')(...args),
+  getDockerProject: async (...args) => await App.GetDockerProject(...args) as DockerProject,
+  startDockerOperation: async (...args) => await App.StartDockerOperation(...args) as DockerOperation,
+  getDockerOperation: async (...args) => await App.GetDockerOperation(...args) as DockerOperation | null,
+  readDockerLogs: async (...args) => App.ReadDockerLogs(...args),
   listBackgroundTasks,
   startBackgroundTask,
   stopBackgroundTask,

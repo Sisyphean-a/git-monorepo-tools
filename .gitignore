@@ -17,6 +17,8 @@ node_modules/
 dist/
 build/*
 !build/appicon.png
+!build/config.yml
+/wails_windows_*.syso
 !build/windows/
 build/windows/*
 !build/windows/icon.ico

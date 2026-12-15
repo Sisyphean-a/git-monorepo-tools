@@ -3,8 +3,8 @@ package terminal
 import "time"
 
 const (
-	terminalOutputEventName            = "repo-terminal-output"
-	terminalExitEventName              = "repo-terminal-exit"
+	OutputEventName                    = "repo-terminal-output"
+	ExitEventName                      = "repo-terminal-exit"
 	defaultTerminalCols                = 120
 	defaultTerminalRows                = 32
 	defaultTerminalOutputFlushInterval = 16 * time.Millisecond
@@ -26,12 +26,12 @@ type TerminalSessionInfo struct {
 	StartedAt int64  `json:"startedAt"`
 }
 
-type terminalOutputEvent struct {
+type OutputEvent struct {
 	SessionID string `json:"sessionId"`
 	Chunk     string `json:"chunk"`
 }
 
-type terminalExitEvent struct {
+type ExitEvent struct {
 	SessionID string `json:"sessionId"`
 	ExitCode  int    `json:"exitCode"`
 }

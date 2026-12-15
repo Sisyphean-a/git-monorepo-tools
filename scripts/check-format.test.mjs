@@ -23,7 +23,7 @@ test('checks tracked and untracked source while preserving generated bindings an
   const root = fixture(t, {
     'tracked.ts': 'export const a = 1;  \n',
     'untracked.js': 'const b = 2;\t\n',
-    'frontend/wailsjs/go/models.ts': '\t\n',
+    'frontend/bindings/go/models.ts': '\t\n',
     'README.md': 'hard break  \nnext line\n',
   });
   execFileSync('git', ['-c', 'core.autocrlf=false', 'add', 'tracked.ts'], { cwd: root });

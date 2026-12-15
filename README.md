@@ -22,12 +22,21 @@
 
 ## 开发
 
+Windows 11 下使用 Go 1.26 和 Node.js 24。首次开发在仓库根目录执行：
+
+```sh
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+npm ci
+```
+
+确保 Go 的可执行文件目录在 `PATH` 中，`wails3 version` 应输出 `v3.1.0`。桌面开发和构建均会自动生成绑定。单独修改 Go 服务或事件契约后，可执行 `npm run bindings` 更新 `frontend/bindings/`，不要手改生成文件。
+
 - Wails 桌面开发：`npm run dev`
 - Web 预览：`npm run web:dev`
 
 ## 构建
 
-- Wails 桌面构建：`npm run build`
+- Wails 桌面构建：`npm run build`，产物为 `build/bin/git-monorepo-tools.exe`
 - Web 构建：`npm run web:build`
 
 ## 现场排障（Windows）

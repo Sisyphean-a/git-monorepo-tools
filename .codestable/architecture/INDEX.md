@@ -14,7 +14,7 @@
 | 后台任务 | 按项目托管非交互进程与有界日志，应用关闭回收 | `snapshot/background_tasks.go`、`src/app/features/background-tasks/` |
 | Docker | 识别当前仓库 Docker 配置、读取本地引擎并管理项目级构建与容器 | `snapshot/docker_project.go`、`snapshot/docker_operations.go`、`src/app/components/repo-docker-tab.tsx` |
 | 只读资源监控 | 应用生命周期内采样当前进程、Go 运行时与系统内存，面板打开时附带进程树明细 | `internal/monitor/`、`app.go` |
-| 本机现场诊断 | 按需采集 Go 栈、堆和 CPU；通过 WebView2 DevTools 手动检查前端 | `internal/diagnostics/`、`main.go`、`wails.json` |
+| 本机现场诊断 | 按需采集 Go 栈、堆和 CPU；通过 WebView2 DevTools 手动检查前端 | `internal/diagnostics/`、`main.go`、`Taskfile.yml` |
 | 桌面能力 | 选目录、打开目录/终端/冲突工具 | `internal/desktop/client.go` |
 | 前端领域与应用层 | 纯数据规则、页面流程和端口 | `src/app/domain/`、`src/app/application/` |
 | 前端基础设施与界面 | Wails 客户端、设置存储、功能模块和组件 | `src/app/infrastructure/`、`src/app/features/`、`src/app/components/` |

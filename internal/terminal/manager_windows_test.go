@@ -84,7 +84,7 @@ func TestDefaultSessionDoesNotReuseLiveIndependentSession(t *testing.T) {
 func TestTerminalManagerClosesNamedSession(t *testing.T) {
 	exits := make(chan string, 1)
 	manager := NewManager(func(name string, payload any) {
-		if event, ok := payload.(terminalExitEvent); ok && name == terminalExitEventName {
+		if event, ok := payload.(ExitEvent); ok && name == ExitEventName {
 			exits <- event.SessionID
 		}
 	})
@@ -134,12 +134,12 @@ func TestTerminalManagerStartsInRepoDirectoryAndCloses(t *testing.T) {
 	exits := make(chan int, 4)
 	manager := NewManager(func(name string, payload any) {
 		switch value := payload.(type) {
-		case terminalOutputEvent:
-			if name == terminalOutputEventName {
+		case OutputEvent:
+			if name == OutputEventName {
 				outputs <- value.Chunk
 			}
-		case terminalExitEvent:
-			if name == terminalExitEventName {
+		case ExitEvent:
+			if name == ExitEventName {
 				exits <- value.ExitCode
 			}
 		}
@@ -177,12 +177,12 @@ func TestTerminalManagerSupportsCtrlC(t *testing.T) {
 	exits := make(chan int, 4)
 	manager := NewManager(func(name string, payload any) {
 		switch value := payload.(type) {
-		case terminalOutputEvent:
-			if name == terminalOutputEventName {
+		case OutputEvent:
+			if name == OutputEventName {
 				outputs <- value.Chunk
 			}
-		case terminalExitEvent:
-			if name == terminalExitEventName {
+		case ExitEvent:
+			if name == ExitEventName {
 				exits <- value.ExitCode
 			}
 		}
@@ -224,12 +224,12 @@ func TestTerminalManagerHighVolumeOutputBatchesEvents(t *testing.T) {
 	exits := make(chan int, 4)
 	manager := NewManager(func(name string, payload any) {
 		switch value := payload.(type) {
-		case terminalOutputEvent:
-			if name == terminalOutputEventName {
+		case OutputEvent:
+			if name == OutputEventName {
 				outputs <- value.Chunk
 			}
-		case terminalExitEvent:
-			if name == terminalExitEventName {
+		case ExitEvent:
+			if name == ExitEventName {
 				exits <- value.ExitCode
 			}
 		}

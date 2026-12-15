@@ -1,0 +1,20 @@
+version: '3'
+
+vars:
+  EXE: git-monorepo-tools.exe
+
+tasks:
+  build:
+    platforms: [windows]
+    vars:
+      SYSO: wails_windows_{{.ARCH}}.syso
+    cmds:
+      - npm run bindings
+      - '{{if eq .DEV "true"}}mkdir -p dist && touch dist/.gitkeep{{else}}npm run web:build{{end}}'
+      - defer: rm -f {{.SYSO}}
+      - wails3 generate syso -arch {{.ARCH}} -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/windows/info.json -out {{.SYSO}}
+      - go build -buildvcs=false {{if ne .DEV "true"}}-tags production,devtools -trimpath -ldflags="-w -s -H windowsgui"{{end}} -o build/{{if eq .DEV "true"}}dev{{else}}bin{{end}}/{{.EXE}} .
+
+  run:
+    cmds:
+      - 'build/dev/{{.EXE}}'

@@ -1,7 +1,6 @@
 package desktop
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -9,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type Client struct{}
@@ -18,11 +17,11 @@ func New() Client {
 	return Client{}
 }
 
-func (Client) PickFolder(ctx context.Context) (string, error) {
-	selected, err := wruntime.OpenDirectoryDialog(ctx, wruntime.OpenDialogOptions{
-		Title:                "选择要添加的目录",
-		CanCreateDirectories: true,
-	})
+func (Client) PickFolder() (string, error) {
+	selected, err := application.Get().Dialog.OpenFile().
+		SetTitle("选择要添加的目录").
+		CanChooseFiles(false).CanChooseDirectories(true).CanCreateDirectories(true).
+		PromptForSingleSelection()
 	if err != nil {
 		return "", err
 	}

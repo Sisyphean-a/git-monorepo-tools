@@ -8,6 +8,7 @@ import (
 
 	"git-monorepo-tools/internal/terminal"
 	"git-monorepo-tools/snapshot"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type lifecycleWorkspace struct {
@@ -26,12 +27,14 @@ func (workspace *lifecycleWorkspace) Close() error { workspace.closed = true; re
 func TestAppReadLifecycleAndShutdownStopsMaintenance(t *testing.T) {
 	workspace := &lifecycleWorkspace{}
 	app := newApp(workspace, nil)
-	app.startup(context.Background())
+	if err := app.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
 	app.SetReadActivity("repo", true)
 	if workspace.repoID != "repo" || !workspace.browserActive {
 		t.Fatal("read activity was not forwarded")
 	}
-	app.shutdown(context.Background())
+	app.ServiceShutdown()
 	if !workspace.closed {
 		t.Fatal("shutdown did not release workspace resources")
 	}
@@ -45,23 +48,27 @@ func TestAppReadLifecycleAndShutdownStopsMaintenance(t *testing.T) {
 func TestAppMaintenanceStopsWhenRuntimeContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	app := newApp(&lifecycleWorkspace{}, nil)
-	app.startup(ctx)
+	if err := app.ServiceStartup(ctx, application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
 	cancel()
 	select {
 	case <-app.maintenanceDone:
 	case <-time.After(time.Second):
 		t.Fatal("maintenance ignored runtime cancellation")
 	}
-	app.shutdown(context.Background())
+	app.ServiceShutdown()
 }
 
 func TestAppResourceMonitorSamplesFromStartupToShutdown(t *testing.T) {
 	app := newApp(&lifecycleWorkspace{}, nil)
-	app.startup(context.Background())
+	if err := app.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
 	stopped := false
 	defer func() {
 		if !stopped {
-			app.shutdown(context.Background())
+			app.ServiceShutdown()
 		}
 	}()
 	deadline := time.Now().Add(2 * time.Second)
@@ -112,7 +119,7 @@ func TestAppResourceMonitorSamplesFromStartupToShutdown(t *testing.T) {
 	if state.Snapshot == nil || state.Snapshot.Children == nil || state.Snapshot.Terminals == nil {
 		t.Fatal("live observation must include the process tree, even when it is empty")
 	}
-	app.shutdown(context.Background())
+	app.ServiceShutdown()
 	stopped = true
 	// Guarantee: 关闭后采样循环停止，状态不再推进。
 	frozen := app.monitor.State()
@@ -166,7 +173,7 @@ func TestAppConnectsTerminalOwnershipToLiveResourceSnapshot(t *testing.T) {
 func TestAppBackgroundTasksAreAppOwnedAndReclaimedOnShutdown(t *testing.T) {
 	workspace := &lifecycleWorkspace{}
 	app := newApp(workspace, nil)
-	t.Cleanup(func() { app.shutdown(context.Background()) })
+	t.Cleanup(func() { app.ServiceShutdown() })
 	command := "printf READY; sleep 600"
 	if runtime.GOOS == "windows" {
 		command = "Write-Output READY; Start-Sleep -Seconds 600"
@@ -188,7 +195,7 @@ func TestAppBackgroundTasksAreAppOwnedAndReclaimedOnShutdown(t *testing.T) {
 	if err := app.StopBackgroundTask("missing", "dev"); err == nil {
 		t.Fatal("unknown stop succeeded")
 	}
-	app.shutdown(context.Background())
+	app.ServiceShutdown()
 	if !workspace.closed || len(app.ListBackgroundTasks()) != 0 {
 		t.Fatal("shutdown left app resources alive")
 	}

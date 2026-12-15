@@ -9,15 +9,18 @@ import (
 	"testing"
 
 	"git-monorepo-tools/internal/terminal"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 func TestAppPersistsFrontendAndBackendDiagnosticsInSameLog(t *testing.T) {
 	app := newApp(&lifecycleWorkspace{}, nil)
 	app.terminalLog = terminal.NewDiagnosticLog(t.TempDir())
-	app.startup(context.Background())
+	if err := app.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
 	event := terminal.FrontendDiagnostic{Event: "view.leave", RepoID: "repo-a", SessionID: "term-a", ObservedAt: 1, Sequence: 1, Retention: &terminal.DiagnosticRetention{HasContent: true, PendingInputs: 1}}
 	err := app.RecordTerminalDiagnostic(event)
-	app.shutdown(context.Background())
+	app.ServiceShutdown()
 	if err != nil {
 		t.Fatal(err)
 	}
