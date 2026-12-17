@@ -275,7 +275,7 @@
 }
 
 .file-preview-frontmatter-error {
-  color: #f59e0b;
+  color: var(--vg-modified);
   font-size: 12px;
   font-weight: 600;
 }
@@ -299,7 +299,7 @@
 .hljs-selector-tag,
 .hljs-doctag,
 .hljs-name {
-  color: #a1b8d3;
+  color: var(--vg-syntaxKeyword);
 }
 
 .hljs-string,
@@ -307,7 +307,7 @@
 .hljs-addition,
 .hljs-attribute,
 .hljs-meta .hljs-string {
-  color: #a9bea0;
+  color: var(--vg-syntaxString);
 }
 
 .hljs-number,
@@ -317,19 +317,19 @@
 .hljs-template-variable,
 .hljs-selector-attr,
 .hljs-selector-pseudo {
-  color: #c6b08a;
+  color: var(--vg-syntaxNumber);
 }
 
 .hljs-title,
 .hljs-title.class_,
 .hljs-title.function_ {
-  color: #b9c9d6;
+  color: var(--vg-syntaxType);
 }
 
 .hljs-type,
 .hljs-built_in,
 .hljs-builtin-name {
-  color: #c3c8d0;
+  color: var(--vg-syntaxName);
 }
 
 .hljs-tag {
@@ -342,7 +342,7 @@
 }
 
 .hljs-deletion {
-  color: #d39797;
+  color: var(--vg-syntaxError);
 }
 
 .hljs-emphasis {

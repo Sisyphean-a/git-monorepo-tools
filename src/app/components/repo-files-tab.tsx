@@ -579,7 +579,7 @@ const FilePreview = memo(function FilePreview({
         </div>
       )}
       {state.status === 'error' && (
-        <div style={{ margin: 16, padding: '10px 12px', border: `1px solid ${C.conflict}44`, borderRadius: 7, background: `${C.conflict}10`, color: C.conflict, fontSize: 11, lineHeight: 1.6 }}>
+        <div style={{ margin: 16, padding: '10px 12px', border: `1px solid color-mix(in srgb, ${C.conflict} 27%, transparent)`, borderRadius: 7, background: `color-mix(in srgb, ${C.conflict} 6%, transparent)`, color: C.conflict, fontSize: 11, lineHeight: 1.6 }}>
           {state.message}
         </div>
       )}
@@ -652,7 +652,7 @@ function SearchableFileText({
           padding: 0,
           borderRadius: 2,
           outline: current ? `1px solid ${C.modified}` : 'none',
-          background: current ? C.modified : `${C.btnPrimary}66`,
+          background: current ? C.modified : `color-mix(in srgb, ${C.btnPrimary} 40%, transparent)`,
           color: current ? C.appBg : C.textPrimary,
         }}
       >

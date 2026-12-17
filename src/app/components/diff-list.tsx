@@ -12,10 +12,10 @@ interface DiffListProps {
 
 function StatusTag({ status }: { status: FileStatus }) {
   const cfg: Record<FileStatus, { color: string; bg: string }> = {
-    A: { color: C.added, bg: `${C.added}20` },
-    M: { color: C.modified, bg: `${C.modified}18` },
-    D: { color: C.deleted, bg: `${C.deleted}18` },
-    R: { color: C.needPull, bg: `${C.needPull}18` },
+    A: { color: C.added, bg: `color-mix(in srgb, ${C.added} 13%, transparent)` },
+    M: { color: C.modified, bg: `color-mix(in srgb, ${C.modified} 9%, transparent)` },
+    D: { color: C.deleted, bg: `color-mix(in srgb, ${C.deleted} 9%, transparent)` },
+    R: { color: C.needPull, bg: `color-mix(in srgb, ${C.needPull} 9%, transparent)` },
   };
   const style = cfg[status];
   return (

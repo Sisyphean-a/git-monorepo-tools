@@ -2,7 +2,7 @@
 @import './docker-workbench.css';
 
 :root {
-  color-scheme: dark;
+  accent-color: var(--vg-btnPrimary);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -23,8 +23,8 @@ body,
 body {
   margin: 0;
   overflow: hidden;
-  background: #0b1220;
-  color: #ddebff;
+  background: var(--vg-appBg);
+  color: var(--vg-textPrimary);
   font-family: Inter, system-ui, sans-serif;
 }
 
@@ -41,7 +41,7 @@ button {
 
 .background-task-entry:focus-visible,
 [aria-label='后台任务'] :focus-visible {
-  outline: 2px solid #3b82f6;
+  outline: 2px solid var(--vg-btnPrimary);
   outline-offset: 2px;
 }
 
@@ -58,7 +58,7 @@ button {
 
 .sidebar-category-button:hover,
 .sidebar-repo-item[data-selected='false']:hover {
-  background: rgba(221, 235, 255, 0.04) !important;
+  background: var(--vg-hoverBg) !important;
 }
 
 .repo-file-tree-row[data-selected='false']:hover {
@@ -71,7 +71,7 @@ button {
 }
 
 .sidebar-repo-item[data-selected='false']:hover {
-  border-color: rgba(37, 50, 68, 0.33) !important;
+  border-color: var(--vg-border) !important;
 }
 
 .repo-file-context-action:hover,
@@ -97,7 +97,7 @@ body.repo-files-resizing * {
 
 input::placeholder,
 textarea::placeholder {
-  color: #5f7084;
+  color: var(--vg-textWeak);
 }
 
 ::-webkit-scrollbar {
@@ -110,27 +110,27 @@ textarea::placeholder {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #253244;
+  background: var(--vg-border);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #2e3d52;
+  background: var(--vg-borderLight);
 }
 
 /* 文件树、工具栏与正文共用色板，作用域不延伸到其他页签。 */
 .repo-files-workbench {
-  --file-reader-bg: #191b1f;
-  --file-reader-sidebar-bg: #17191d;
-  --file-reader-hover: rgba(225, 227, 230, 0.05);
-  --file-reader-selection: rgba(130, 169, 214, 0.12);
-  --file-reader-text: #b8bcc4;
-  --file-reader-heading: #e1e3e6;
-  --file-reader-muted: #9298a2;
-  --file-reader-code-bg: #22252b;
-  --file-reader-code-text: #a7bbcd;
-  --file-reader-border: #303238;
-  --file-reader-link: #82a9d6;
+  --file-reader-bg: var(--vg-appBg);
+  --file-reader-sidebar-bg: var(--vg-panel1);
+  --file-reader-hover: var(--vg-hoverBg);
+  --file-reader-selection: var(--vg-selectedBg);
+  --file-reader-text: var(--vg-textPrimary);
+  --file-reader-heading: var(--vg-textPrimary);
+  --file-reader-muted: var(--vg-textSecondary);
+  --file-reader-code-bg: var(--vg-panel2);
+  --file-reader-code-text: var(--vg-textPrimary);
+  --file-reader-border: var(--vg-border);
+  --file-reader-link: var(--vg-needPull);
 }
 
 .repo-files-workbench input::placeholder {
@@ -138,7 +138,7 @@ textarea::placeholder {
 }
 
 .repo-files-workbench ::-webkit-scrollbar-thumb {
-  background: #656a73;
+  background: var(--vg-textWeak);
 }
 
 .repo-files-workbench ::-webkit-scrollbar-thumb:hover {
@@ -147,7 +147,7 @@ textarea::placeholder {
 
 .repo-file-preview-scroll,
 .file-preview-markdown pre.file-preview-code-block {
-  scrollbar-color: #656a73 var(--file-reader-code-bg);
+  scrollbar-color: var(--vg-textWeak) var(--file-reader-code-bg);
 }
 
 .repo-file-preview-scroll::-webkit-scrollbar,
@@ -163,7 +163,7 @@ textarea::placeholder {
 
 .repo-file-preview-scroll::-webkit-scrollbar-thumb,
 .file-preview-markdown pre.file-preview-code-block::-webkit-scrollbar-thumb {
-  background: #656a73;
+  background: var(--vg-textWeak);
   border: 2px solid var(--file-reader-code-bg);
   border-radius: 7px;
 }

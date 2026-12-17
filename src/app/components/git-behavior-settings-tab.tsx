@@ -1,3 +1,4 @@
+import { C } from '../theme';
 import type { Dispatch, SetStateAction } from 'react';
 import type { AppSettings } from '../domain/types';
 import { FormRow, Input, Select, Toggle } from './settings-modal-shared';
@@ -15,8 +16,8 @@ export function GitBehaviorSettingsTab({ draft, setDraft }: GitBehaviorSettingsT
       <FormRow label="自动扫描">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div>
-            <div style={{ color: '#8fa6bf', fontSize: 12, fontWeight: 500 }}>启用自动扫描</div>
-            <div style={{ color: '#5f7084', fontSize: 11 }}>按间隔刷新真实仓库状态</div>
+            <div style={{ color: C.textSecondary, fontSize: 12, fontWeight: 500 }}>启用自动扫描</div>
+            <div style={{ color: C.textWeak, fontSize: 11 }}>按间隔刷新真实仓库状态</div>
           </div>
           <Toggle checked={gitBehavior.autoScanEnabled} onChange={() => setDraft(current => ({ ...current, gitBehavior: { ...current.gitBehavior, autoScanEnabled: !current.gitBehavior.autoScanEnabled } }))} />
         </div>
@@ -36,8 +37,8 @@ export function GitBehaviorSettingsTab({ draft, setDraft }: GitBehaviorSettingsT
       <FormRow label="Git 代理">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div>
-            <div style={{ color: '#8fa6bf', fontSize: 12, fontWeight: 500 }}>启用手动代理</div>
-            <div style={{ color: '#5f7084', fontSize: 11 }}>内置 Git 的 fetch / pull / push 会走这个代理</div>
+            <div style={{ color: C.textSecondary, fontSize: 12, fontWeight: 500 }}>启用手动代理</div>
+            <div style={{ color: C.textWeak, fontSize: 11 }}>内置 Git 的 fetch / pull / push 会走这个代理</div>
           </div>
           <Toggle checked={gitBehavior.proxy.enabled} onChange={() => setDraft(current => ({ ...current, gitBehavior: { ...current.gitBehavior, proxy: { ...current.gitBehavior.proxy, enabled: !current.gitBehavior.proxy.enabled } } }))} />
         </div>

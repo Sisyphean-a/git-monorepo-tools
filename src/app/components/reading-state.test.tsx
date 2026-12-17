@@ -274,13 +274,14 @@ test('working diff validation preserves content while pending, clears outdated r
   assert.match(textOf(renderer), /after/);
   assert.match(textOf(renderer), /正在更新差异/);
   await act(async () => finish!({ repoId: 'repo', path: file.path, staged: false, content: patch(file.path).replace('+after', '+modified') }));
-  assert.match(textOf(renderer), /modified/);
+  const hasModifiedLine = () => renderer.root.findAll(node => node.children.some(child => typeof child === 'string' && child.includes('modified'))).length > 0;
+  assert.equal(hasModifiedLine(), true);
   assert.ok(renderer.root.findAllByType('span').some(node => node.children.join('') === '0 个已查看'));
   fail = true;
   await act(async () => renderer.update(view(null)));
   await act(async () => renderer.update(view(request)));
   assert.match(textOf(renderer), /file removed externally/);
-  assert.doesNotMatch(textOf(renderer), /modified/);
+  assert.equal(hasModifiedLine(), false);
 });
 
 test('commit diffs reuse bounded cached content when switching files and reopening the same source', async t => {

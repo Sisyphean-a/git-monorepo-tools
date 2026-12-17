@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AppearanceTab } from './appearance-tab';
 import { X } from 'lucide-react';
 import { C } from '../theme';
 import type { AppSettings, Repo, SettingsTab } from '../domain/types';
@@ -36,7 +37,7 @@ export function SettingsModal({
   onIgnoreRepo,
   onUnignoreRepo,
 }: SettingsModalProps) {
-  const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [tab, setTab] = useState<SettingsTab | 'appearance'>(initialTab);
   const [draft, setDraft] = useState(settings);
   const openedRef = useRef(false);
 
@@ -87,10 +88,11 @@ export function SettingsModal({
     }));
   };
 
-  const tabs: { key: SettingsTab; label: string }[] = [
+  const tabs: { key: SettingsTab | 'appearance'; label: string }[] = [
     { key: 'repositories', label: '仓库' },
     { key: 'ai-commit', label: 'AI 提交' },
     { key: 'git-behavior', label: 'Git 行为' },
+    { key: 'appearance', label: '外观' },
     { key: 'terminal-operations', label: '终端操作' },
   ];
 
@@ -164,14 +166,15 @@ export function SettingsModal({
                 onToggleFavorite={toggleFavorite}
               />
             )}
+            {tab === 'appearance' && <AppearanceTab />}
             {tab === 'ai-commit' && <AICommitSettingsTab draft={draft} setDraft={setDraft} />}
             {tab === 'git-behavior' && <GitBehaviorSettingsTab draft={draft} setDraft={setDraft} />}
             {tab === 'terminal-operations' && (
               <FormRow label="终端右键操作">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                   <div>
-                    <div style={{ color: '#8fa6bf', fontSize: 12, fontWeight: 500 }}>右键复制/粘贴</div>
-                    <div style={{ color: '#5f7084', fontSize: 11 }}>开启后，有选区时右键复制；无选区时右键粘贴。关闭后使用默认右键行为。</div>
+                    <div style={{ color: C.textSecondary, fontSize: 12, fontWeight: 500 }}>右键复制/粘贴</div>
+                    <div style={{ color: C.textWeak, fontSize: 11 }}>开启后，有选区时右键复制；无选区时右键粘贴。关闭后使用默认右键行为。</div>
                   </div>
                   <Toggle checked={draft.terminalOperations.rightClickCopyPaste} onChange={() => setDraft(current => ({ ...current, terminalOperations: { ...current.terminalOperations, rightClickCopyPaste: !current.terminalOperations.rightClickCopyPaste } }))} />
                 </div>

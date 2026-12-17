@@ -147,14 +147,14 @@ export function ConflictBanner({
   onViewLog: () => void;
 }) {
   return (
-    <div style={{ background: `${C.conflict}12`, border: `1px solid ${C.conflict}40`, borderRadius: 8, padding: '10px 14px', margin: '12px 14px', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+    <div style={{ background: `color-mix(in srgb, ${C.conflict} 7%, transparent)`, border: `1px solid color-mix(in srgb, ${C.conflict} 25%, transparent)`, borderRadius: 8, padding: '10px 14px', margin: '12px 14px', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
       <AlertTriangle size={14} color={C.conflict} style={{ marginTop: 1, flexShrink: 0 }} />
       <div>
         <div style={{ color: C.conflict, fontSize: 12, fontWeight: 600, marginBottom: 2 }}>检测到合并冲突</div>
         <div style={{ color: C.textSecondary, fontSize: 11, lineHeight: 1.5 }}>{repo.conflicts} 个文件存在冲突，合并前必须先解决。</div>
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <button onClick={onOpenConflicts} style={{ background: C.conflict, color: 'white', border: 'none', borderRadius: 5, padding: '4px 12px', cursor: 'pointer', fontSize: 11, fontWeight: 500 }}>打开冲突处理器</button>
-          <button onClick={onViewLog} style={{ background: 'none', border: `1px solid ${C.conflict}50`, color: C.conflict, borderRadius: 5, padding: '4px 10px', cursor: 'pointer', fontSize: 11 }}>查看日志</button>
+          <button onClick={onViewLog} style={{ background: 'none', border: `1px solid color-mix(in srgb, ${C.conflict} 31%, transparent)`, color: C.conflict, borderRadius: 5, padding: '4px 10px', cursor: 'pointer', fontSize: 11 }}>查看日志</button>
         </div>
       </div>
     </div>
@@ -182,8 +182,8 @@ export function ToolbarBtn({
   dimmed?: boolean;
   style?: CSSProperties;
 }) {
-  const bg = disabled ? C.panel3 : primary ? C.btnPrimary : accent ? `${C.aiAccent}22` : 'transparent';
-  const borderColor = disabled ? C.border : primary ? C.btnPrimary : accent ? `${C.aiAccent}60` : warning ? `${C.modified}60` : C.border;
+  const bg = disabled ? C.panel3 : primary ? C.btnPrimary : accent ? `color-mix(in srgb, ${C.aiAccent} 13%, transparent)` : 'transparent';
+  const borderColor = disabled ? C.border : primary ? C.btnPrimary : accent ? `color-mix(in srgb, ${C.aiAccent} 38%, transparent)` : warning ? `color-mix(in srgb, ${C.modified} 38%, transparent)` : C.border;
   const textColor = disabled ? C.textWeak : primary ? 'white' : accent ? C.aiAccent : warning ? C.modified : dimmed ? C.textWeak : C.textSecondary;
 
   return (

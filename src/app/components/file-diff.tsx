@@ -22,13 +22,13 @@ type DiffState =
 
 function diffLineStyle(line: string) {
   if (line === '⋯') {
-    return { color: C.needPull, background: `${C.needPull}12` };
+    return { color: C.needPull, background: `color-mix(in srgb, ${C.needPull} 7%, transparent)` };
   }
   if (line.startsWith('+')) {
-    return { color: C.added, background: `${C.added}10` };
+    return { color: C.added, background: C.diffAdd };
   }
   if (line.startsWith('-')) {
-    return { color: C.deleted, background: `${C.deleted}10` };
+    return { color: C.deleted, background: C.diffDelete };
   }
   return { color: C.textSecondary, background: 'transparent' };
 }

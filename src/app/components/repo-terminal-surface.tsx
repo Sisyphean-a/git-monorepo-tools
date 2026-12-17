@@ -8,7 +8,7 @@ import { useTerminalWorkspace } from '../features/terminal/terminal-workspace';
 import { useAppBackend } from '../application/backend-context';
 import { TerminalOutputWriter } from '../features/terminal/terminal-output-writer';
 import { TerminalCommandTracker } from '../features/terminal/terminal-command-tracker';
-import { C } from '../theme';
+import { C, subscribeTheme, terminalTheme } from '../theme';
 import type { RepoDetail } from '../domain/types';
 import type { TerminalDiagnosticEvent } from '../application/ports';
 import {
@@ -496,34 +496,14 @@ export function RepoTerminalSurface({
       fontSize: 12,
       scrollback: 2000,
       scrollOnEraseInDisplay: true,
-      theme: {
-        background: '#0b1220',
-        foreground: '#dbe7f5',
-        cursor: '#7dd3fc',
-        selectionBackground: '#1d4ed866',
-        black: '#0f172a',
-        blue: '#60a5fa',
-        brightBlack: '#64748b',
-        brightBlue: '#93c5fd',
-        brightCyan: '#67e8f9',
-        brightGreen: '#86efac',
-        brightMagenta: '#f9a8d4',
-        brightRed: '#fda4af',
-        brightWhite: '#f8fafc',
-        brightYellow: '#fde68a',
-        cyan: '#22d3ee',
-        green: '#4ade80',
-        magenta: '#f472b6',
-        red: '#f87171',
-        white: '#e2e8f0',
-        yellow: '#facc15',
-      },
+      theme: terminalTheme(),
     });
     const fitAddon = new FitAddon();
     terminal.loadAddon(fitAddon);
     terminal.open(viewportRef.current);
     resetViewportScroll();
     terminalRef.current = terminal;
+    const unsubscribeTheme = subscribeTheme(() => { terminal.options.theme = terminalTheme(); });
     fitAddonRef.current = fitAddon;
     outputWriterRef.current = new TerminalOutputWriter(terminal);
     const linkProviderDisposable = terminal.registerLinkProvider(createTerminalLinkProvider(terminal, {
@@ -626,6 +606,7 @@ export function RepoTerminalSurface({
       outputWriterRef.current?.dispose();
       outputWriterRef.current = null;
       terminalPasteDataRef.current = null;
+      unsubscribeTheme();
       terminal.dispose();
       terminalRef.current = null;
       fitAddonRef.current = null;
@@ -697,7 +678,7 @@ export function RepoTerminalSurface({
         </div>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, position: 'relative', background: '#0b1220' }}>
+      <div style={{ flex: 1, minHeight: 0, position: 'relative', background: C.appBg }}>
         <div
           ref={viewportRef}
           className="repo-terminal-viewport"
@@ -750,7 +731,7 @@ export function RepoTerminalSurface({
 
 function StatusOverlay({ text, tone, bottom }: { text: string; tone?: string; bottom?: number }) {
   return (
-    <div style={{ position: 'absolute', top: bottom === undefined ? 14 : 'auto', bottom: bottom ?? 'auto', right: 14, background: '#0f172acc', border: `1px solid ${(tone ?? '#475569')}55`, color: tone ?? '#cbd5e1', borderRadius: 8, padding: '6px 10px', fontSize: 11, backdropFilter: 'blur(8px)' }}>
+    <div style={{ position: 'absolute', top: bottom === undefined ? 14 : 'auto', bottom: bottom ?? 'auto', right: 14, background: C.panel1, border: `1px solid ${tone ?? C.border}`, color: tone ?? C.textPrimary, borderRadius: 8, padding: '6px 10px', fontSize: 11, backdropFilter: 'blur(8px)' }}>
       {text}
     </div>
   );

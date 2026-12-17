@@ -1,14 +1,14 @@
 .docker-workbench {
-  --docker-bg: #0b1220;
-  --docker-panel: #101824;
-  --docker-raised: #141f2d;
-  --docker-line: #253244;
-  --docker-text: #ddebff;
-  --docker-secondary: #8fa6bf;
-  --docker-primary: #3b82f6;
-  --docker-success: #10b981;
-  --docker-warning: #f59e0b;
-  --docker-danger: #f87171;
+  --docker-bg: var(--vg-appBg);
+  --docker-panel: var(--vg-panel1);
+  --docker-raised: var(--vg-panel2);
+  --docker-line: var(--vg-border);
+  --docker-text: var(--vg-textPrimary);
+  --docker-secondary: var(--vg-textSecondary);
+  --docker-primary: var(--vg-btnPrimary);
+  --docker-success: var(--vg-added);
+  --docker-warning: var(--vg-modified);
+  --docker-danger: var(--vg-conflict);
   position: absolute;
   inset: 0;
   display: flex;

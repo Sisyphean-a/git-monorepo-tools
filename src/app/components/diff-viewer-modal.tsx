@@ -492,7 +492,7 @@ const DiffFileRow = memo(function DiffFileRow({ file, selected, reviewed, disabl
 
 const StatusTag = memo(function StatusTag({ status }: { status: FileChange['status'] }) {
   const color = status === 'A' ? C.added : status === 'D' ? C.deleted : status === 'R' ? C.needPull : C.modified;
-  return <span style={{ flexShrink: 0, width: 18, color, background: `${color}20`, borderRadius: 3, padding: '2px 3px', textAlign: 'center', fontSize: 9, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace' }}>{status}</span>;
+  return <span style={{ flexShrink: 0, width: 18, color, background: `color-mix(in srgb, ${color} 13%, transparent)`, borderRadius: 3, padding: '2px 3px', textAlign: 'center', fontSize: 9, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace' }}>{status}</span>;
 });
 
 function reviewButtonStyle(reviewed: boolean) {
@@ -501,8 +501,8 @@ function reviewButtonStyle(reviewed: boolean) {
     alignItems: 'center',
     gap: 4,
     flexShrink: 0,
-    background: reviewed ? `${C.added}18` : C.panel2,
-    border: `1px solid ${reviewed ? `${C.added}55` : C.border}`,
+    background: reviewed ? `color-mix(in srgb, ${C.added} 9%, transparent)` : C.panel2,
+    border: `1px solid ${reviewed ? `color-mix(in srgb, ${C.added} 33%, transparent)` : C.border}`,
     color: reviewed ? C.added : C.textSecondary,
     borderRadius: 5,
     padding: '4px 7px',
@@ -824,7 +824,7 @@ const SideColumnRowView = memo(function SideColumnRowView({ row, side, height, r
   return (
     <div ref={rowRef} data-diff-row-index={rowIndex} data-diff-row-height={height} style={{ minHeight: height }}>
       {row.kind === 'meta' && <DiffSpecialRow text={side === 'left' ? row.text : ''} color={C.textWeak} background={C.panel1} minHeight={height} />}
-      {row.kind === 'hunk' && <DiffSpecialRow text={side === 'left' ? row.text : ''} color={C.needPull} background={`${C.needPull}12`} minHeight={height} />}
+      {row.kind === 'hunk' && <DiffSpecialRow text={side === 'left' ? row.text : ''} color={C.needPull} background={`color-mix(in srgb, ${C.needPull} 7%, transparent)`} minHeight={height} />}
       {row.kind === 'lines' && <DiffCell cell={side === 'left' ? row.left : row.right} minHeight={height} />}
     </div>
   );
@@ -837,11 +837,11 @@ const DiffSpecialRow = memo(function DiffSpecialRow({ text, color, background, m
 const DiffCell = memo(function DiffCell({ cell, minHeight }: { cell: SideBySideCell; minHeight: number }) {
   const isAdded = cell.kind === 'added';
   const isDeleted = cell.kind === 'deleted';
-  const background = isAdded ? `${C.added}16` : isDeleted ? `${C.deleted}16` : cell.kind === 'empty' ? `${C.panel1}80` : 'transparent';
+  const background = isAdded ? C.diffAdd : isDeleted ? C.diffDelete : cell.kind === 'empty' ? `color-mix(in srgb, ${C.panel1} 50%, transparent)` : 'transparent';
   const color = isAdded ? C.added : isDeleted ? C.deleted : cell.kind === 'empty' ? C.textWeak : C.textSecondary;
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', width: '100%', minWidth: '100%', minHeight, boxSizing: 'border-box', lineHeight: `${DIFF_LINE_HEIGHT}px`, background, color, borderBottom: `1px solid ${C.border}20` }}>
-      <span style={{ position: 'sticky', left: 0, zIndex: 1, alignSelf: 'stretch', flexShrink: 0, width: DIFF_LINE_NUMBER_WIDTH, paddingRight: 8, boxSizing: 'border-box', textAlign: 'right', color: cell.kind === 'empty' ? C.textWeak : `${color}99`, background, userSelect: 'none' }}>{cell.lineNumber ?? ''}</span>
+    <div style={{ display: 'flex', alignItems: 'flex-start', width: '100%', minWidth: '100%', minHeight, boxSizing: 'border-box', lineHeight: `${DIFF_LINE_HEIGHT}px`, background, color, borderBottom: `1px solid color-mix(in srgb, ${C.border} 13%, transparent)` }}>
+      <span style={{ position: 'sticky', left: 0, zIndex: 1, alignSelf: 'stretch', flexShrink: 0, width: DIFF_LINE_NUMBER_WIDTH, paddingRight: 8, boxSizing: 'border-box', textAlign: 'right', color: cell.kind === 'empty' ? C.textWeak : `color-mix(in srgb, ${color} 60%, transparent)`, background, userSelect: 'none' }}>{cell.lineNumber ?? ''}</span>
       <span style={{ display: 'block', flex: 1, minWidth: 0, padding: '0 10px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word', tabSize: 4 }}>{cell.text || ' '}</span>
     </div>
   );

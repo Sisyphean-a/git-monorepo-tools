@@ -48,14 +48,14 @@ function resolveIndicatorStyle(state: RepoTerminalState, selected: boolean) {
     return {
       stroke: C.needPull,
       fill: 'transparent',
-      glow: selected ? `0 0 0 2px ${C.needPull}22` : 'none',
+      glow: selected ? `0 0 0 2px color-mix(in srgb, ${C.needPull} 13%, transparent)` : 'none',
     };
   }
   if (state === 'running') {
     return {
       stroke: C.added,
       fill: C.added,
-      glow: selected ? `0 0 0 2px ${C.added}22` : 'none',
+      glow: selected ? `0 0 0 2px color-mix(in srgb, ${C.added} 13%, transparent)` : 'none',
     };
   }
   if (state === 'active') {
@@ -76,7 +76,7 @@ function resolveIndicatorStyle(state: RepoTerminalState, selected: boolean) {
     return {
       stroke: C.conflict,
       fill: C.conflict,
-      glow: selected ? `0 0 0 2px ${C.conflict}22` : 'none',
+      glow: selected ? `0 0 0 2px color-mix(in srgb, ${C.conflict} 13%, transparent)` : 'none',
     };
   }
   return {

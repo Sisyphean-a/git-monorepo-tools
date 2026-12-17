@@ -4,7 +4,7 @@ import { C } from '../theme.js';
 const LANE_WIDTH = 14;
 const ROW_HEIGHT = 56;
 const NODE_Y = 20;
-const GRAPH_COLORS = [C.btnPrimary, C.aiAccent, C.added, C.modified, '#a78bfa', '#fb7185'];
+const GRAPH_COLORS = [C.btnPrimary, C.aiAccent, C.added, C.modified, C.needPush, C.conflict];
 // Rule: 轨道过多时压缩到固定宽度，保证提交消息仍有可读空间；真正的收敛靠历史范围筛选。
 export const MAX_GRAPH_LANES = 8;
 

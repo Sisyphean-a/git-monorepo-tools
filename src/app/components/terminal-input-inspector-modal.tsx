@@ -162,7 +162,7 @@ export function TerminalInputInspectorModal({
             <X size={16} />
           </button>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', flex: 1, minHeight: 0, background: '#0b1220' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', flex: 1, minHeight: 0, background: C.appBg }}>
           <TerminalPane label="真实终端输入区域">
             <div ref={inputViewportRef} style={{ flex: 1, minHeight: 0, overflow: 'hidden', padding: '10px 12px' }} />
           </TerminalPane>
@@ -174,7 +174,7 @@ export function TerminalInputInspectorModal({
                 overflow: 'auto',
                 whiteSpace: 'pre-wrap',
                 wordBreak: 'break-word',
-                color: '#dbe7f5',
+                color: C.textPrimary,
                 fontSize: 12,
                 lineHeight: 1.65,
                 fontFamily: 'JetBrains Mono, Consolas, monospace',

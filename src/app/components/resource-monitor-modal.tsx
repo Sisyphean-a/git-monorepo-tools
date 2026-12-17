@@ -92,7 +92,7 @@ export function ResourceMonitorContent({ state, error }: { state: ResourceMonito
       <style>{layoutStyle}</style>
       <SessionStrip state={state} summary={summary} />
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {error && <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, color: C.conflict, background: `${C.conflict}12`, border: `1px solid ${C.conflict}40`, borderRadius: 6, padding: '10px 12px', fontSize: 12 }}><AlertTriangle size={14} />{error} · 已保留上次采样，将自动重试</div>}
+        {error && <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, color: C.conflict, background: `color-mix(in srgb, ${C.conflict} 7%, transparent)`, border: `1px solid color-mix(in srgb, ${C.conflict} 25%, transparent)`, borderRadius: 6, padding: '10px 12px', fontSize: 12 }}><AlertTriangle size={14} />{error} · 已保留上次采样，将自动重试</div>}
         <div style={twoColumnStyle}>
           <section style={cardStyle}>
             <CardHead icon={<Cpu size={15} color={C.btnPrimary} />} title="主进程资源" subtitle={snapshot ? `当前进程 (PID ${snapshot.main.pid})` : '等待首次采样'} hint="进程指标" />

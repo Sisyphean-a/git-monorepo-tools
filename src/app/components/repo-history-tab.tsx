@@ -322,8 +322,8 @@ export function RepoHistoryTab({ repoId, historyRevision, initialCommits, initia
                 height: HISTORY_LINE_HEIGHT,
                 minHeight: HISTORY_LINE_HEIGHT,
                 boxSizing: 'border-box',
-                background: commit.hash === selectedHash ? `${C.btnPrimary}12` : 'transparent',
-                borderBottom: `1px solid ${C.border}30`,
+                background: commit.hash === selectedHash ? `color-mix(in srgb, ${C.btnPrimary} 7%, transparent)` : 'transparent',
+                borderBottom: `1px solid color-mix(in srgb, ${C.border} 19%, transparent)`,
               }}
             >
               <CommitGraphRow row={commitGraph.rows[rowIndex]!} selected={commit.hash === selectedHash} laneCount={commitGraph.laneCount} />
@@ -360,7 +360,7 @@ export function RepoHistoryTab({ repoId, historyRevision, initialCommits, initia
                     <span style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 4, color: C.textWeak, fontSize: 10 }}><Clock3 size={9} /> {commit.time}</span>
                     <span style={{ flexShrink: 0, color: C.textWeak, fontSize: 10 }}>{commit.files} 文件</span>
                     {(commit.refs ?? []).map(ref => (
-                      <span key={`${commit.hash}-${ref}`} title={ref} style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', background: `${C.aiAccent}18`, border: `1px solid ${C.aiAccent}35`, color: C.aiAccent, borderRadius: 999, padding: '1px 7px', fontSize: 10 }}>
+                      <span key={`${commit.hash}-${ref}`} title={ref} style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', background: `color-mix(in srgb, ${C.aiAccent} 9%, transparent)`, border: `1px solid color-mix(in srgb, ${C.aiAccent} 21%, transparent)`, color: C.aiAccent, borderRadius: 999, padding: '1px 7px', fontSize: 10 }}>
                         {ref}
                       </span>
                     ))}
@@ -438,7 +438,7 @@ export function RepoHistoryTab({ repoId, historyRevision, initialCommits, initia
                 <div style={metaLabelStyle}>改动文件</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
                   {detailFilesChanged.map(file => (
-                    <div key={file} style={{ color: C.textSecondary, fontSize: 11, fontFamily: 'JetBrains Mono, monospace', background: C.panel1, border: `1px solid ${C.border}55`, borderRadius: 6, padding: '6px 8px' }}>
+                    <div key={file} style={{ color: C.textSecondary, fontSize: 11, fontFamily: 'JetBrains Mono, monospace', background: C.panel1, border: `1px solid color-mix(in srgb, ${C.border} 33%, transparent)`, borderRadius: 6, padding: '6px 8px' }}>
                       {file}
                     </div>
                   ))}
@@ -570,7 +570,7 @@ function StatPill({ icon, label, value }: { icon: ReactNode; label: string; valu
 
 function StatDelta({ color, label, value }: { color: string; label: string; value: string }) {
   return (
-    <div style={{ flex: 1, borderRadius: 8, padding: '8px 10px', background: `${color}14`, border: `1px solid ${color}30` }}>
+    <div style={{ flex: 1, borderRadius: 8, padding: '8px 10px', background: `color-mix(in srgb, ${color} 8%, transparent)`, border: `1px solid color-mix(in srgb, ${color} 19%, transparent)` }}>
       <div style={{ color, fontSize: 10 }}>{label}</div>
       <div style={{ color, fontSize: 13, fontWeight: 600, marginTop: 4, fontFamily: 'JetBrains Mono, monospace' }}>{value}</div>
     </div>
@@ -590,8 +590,8 @@ function detailActionBtn(enabled: boolean, accent = false) {
     alignItems: 'center',
     gap: 6,
     borderRadius: 6,
-    border: `1px solid ${accent ? `${C.aiAccent}55` : C.border}`,
-    background: accent ? `${C.aiAccent}18` : C.panel2,
+    border: `1px solid ${accent ? `color-mix(in srgb, ${C.aiAccent} 33%, transparent)` : C.border}`,
+    background: accent ? `color-mix(in srgb, ${C.aiAccent} 9%, transparent)` : C.panel2,
     color: enabled ? (accent ? C.aiAccent : C.textSecondary) : C.textWeak,
     padding: '5px 10px',
     cursor: enabled ? 'pointer' : 'default',
@@ -640,7 +640,7 @@ const pickerEmptyStyle = { padding: '8px 10px', color: C.textWeak, fontSize: 11 
 const pickerGroupLabelStyle = { padding: '6px 10px 2px', color: C.textWeak, fontSize: 9, textTransform: 'uppercase' as const, letterSpacing: 0.5 } as const;
 const pickerRefRowStyle = { display: 'flex', alignItems: 'center', gap: 7, padding: '4px 10px', color: C.textSecondary, fontSize: 11, cursor: 'pointer' } as const;
 const pickerRefNameStyle = { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const, fontFamily: 'JetBrains Mono, monospace' } as const;
-const pickerCurrentTagStyle = { color: C.modified, fontSize: 9, border: `1px solid ${C.modified}55`, borderRadius: 3, padding: '0 4px', flexShrink: 0 } as const;
+const pickerCurrentTagStyle = { color: C.modified, fontSize: 9, border: `1px solid color-mix(in srgb, ${C.modified} 33%, transparent)`, borderRadius: 3, padding: '0 4px', flexShrink: 0 } as const;
 const pickerActionsStyle = { display: 'flex', justifyContent: 'flex-end', gap: 6, padding: '8px 10px', borderTop: `1px solid ${C.border}` } as const;
 const pickerCancelButtonStyle = { background: 'none', border: `1px solid ${C.border}`, color: C.textSecondary, borderRadius: 5, padding: '4px 10px', cursor: 'pointer', fontSize: 11 } as const;
 const pickerApplyButtonStyle = (disabled: boolean) => ({

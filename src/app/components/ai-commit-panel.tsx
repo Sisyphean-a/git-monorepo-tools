@@ -82,7 +82,7 @@ function MessageEditor({ message, onMessageChange }: Pick<AiCommitPanelProps, 'm
 
 export function RepoActionError({ error }: { error: RepoActionFailure }) {
   return (
-    <section role="alert" aria-label={error.title} style={{ border: `1px solid ${C.conflict}60`, borderRadius: 8, padding: 10, background: C.panel2, fontSize: 11, lineHeight: 1.65, overflowWrap: 'anywhere' }}>
+    <section role="alert" aria-label={error.title} style={{ border: `1px solid color-mix(in srgb, ${C.conflict} 38%, transparent)`, borderRadius: 8, padding: 10, background: C.panel2, fontSize: 11, lineHeight: 1.65, overflowWrap: 'anywhere' }}>
       <div style={{ color: C.conflict, fontWeight: 600 }}>{error.title}</div>
       <div style={{ color: C.textSecondary }}>{error.repoName}</div>
       <div style={{ color: C.textWeak, fontFamily: 'JetBrains Mono, monospace' }}>{error.repoPath}</div>

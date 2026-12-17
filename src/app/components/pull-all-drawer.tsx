@@ -24,11 +24,11 @@ function ResultIcon({ result }: { result: PullResult['result'] }) {
 
 function ResultBadge({ result }: { result: PullResult['result'] }) {
   const cfg = {
-    pulled: { label: '已拉取', color: C.added, bg: `${C.added}18` },
-    pushed: { label: '已推送', color: C.added, bg: `${C.added}18` },
-    skipped: { label: '已跳过', color: C.textWeak, bg: `${C.textWeak}18` },
-    failed: { label: '失败', color: C.conflict, bg: `${C.conflict}18` },
-    uptodate: { label: '已同步', color: C.clean, bg: `${C.clean}18` },
+    pulled: { label: '已拉取', color: C.added, bg: `color-mix(in srgb, ${C.added} 9%, transparent)` },
+    pushed: { label: '已推送', color: C.added, bg: `color-mix(in srgb, ${C.added} 9%, transparent)` },
+    skipped: { label: '已跳过', color: C.textWeak, bg: `color-mix(in srgb, ${C.textWeak} 9%, transparent)` },
+    failed: { label: '失败', color: C.conflict, bg: `color-mix(in srgb, ${C.conflict} 9%, transparent)` },
+    uptodate: { label: '已同步', color: C.clean, bg: `color-mix(in srgb, ${C.clean} 9%, transparent)` },
   }[result];
 
   return (
@@ -137,7 +137,7 @@ export function PullAllDrawer({ open, operation, results, scannedAt, onClose, on
                   result.result === 'failed' ? C.conflict :
                   result.result === 'uptodate' ? C.clean : 'transparent'
                 }`,
-                borderBottom: `1px solid ${C.border}30`,
+                borderBottom: `1px solid color-mix(in srgb, ${C.border} 19%, transparent)`,
                 display: 'flex',
                 alignItems: 'center',
                 gap: 10,
@@ -162,7 +162,7 @@ export function PullAllDrawer({ open, operation, results, scannedAt, onClose, on
                   <FolderOpen size={11} /> 打开
                 </button>
                 {result.result === 'failed' && (
-                  <button onClick={() => onRetry(result.id, operation)} style={{ background: `${C.conflict}15`, border: `1px solid ${C.conflict}40`, color: C.conflict, borderRadius: 5, padding: '4px 8px', cursor: 'pointer', fontSize: 11, display: 'flex', alignItems: 'center', gap: 3 }}>
+                  <button onClick={() => onRetry(result.id, operation)} style={{ background: `color-mix(in srgb, ${C.conflict} 8%, transparent)`, border: `1px solid color-mix(in srgb, ${C.conflict} 25%, transparent)`, color: C.conflict, borderRadius: 5, padding: '4px 8px', cursor: 'pointer', fontSize: 11, display: 'flex', alignItems: 'center', gap: 3 }}>
                     <RefreshCw size={11} /> 重试
                   </button>
                 )}

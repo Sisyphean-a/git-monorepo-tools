@@ -44,7 +44,7 @@ export function StatusPill({
     <span
       style={{
         color,
-        backgroundColor: `${color}18`,
+        backgroundColor: `color-mix(in srgb, ${color} 9%, transparent)`,
         fontSize: 11,
         padding: '1px 5px',
         borderRadius: 4,
