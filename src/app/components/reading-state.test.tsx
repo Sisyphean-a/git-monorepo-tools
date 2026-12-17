@@ -157,6 +157,25 @@ test('Workspace keeps the Docker component mounted across actual main-tab switch
   assert.match(textOf(renderer), /workspace log 2/);
 });
 
+test('diff viewer reads an untracked addition in one column', async t => {
+  const environment = host(t);
+  const added: FileChange = { ...file, status: 'A', untracked: true };
+  const backend = {
+    fetchWorkingDiffFiles: async () => [added],
+    fetchFileDiff: async ({ untracked }: { untracked: boolean }) => {
+      assert.equal(untracked, true);
+      return { repoId: 'repo', path: added.path, staged: false, content: '@@ -0,0 +1 @@\n+新增正文\n' };
+    },
+  } as unknown as AppBackend;
+  let renderer!: ReactTestRenderer;
+  await act(async () => {
+    renderer = create(<BackendProvider backend={backend}><DiffViewerModal request={{ kind: 'working', repoId: 'repo' }} repo={repo} settings={DEFAULT_SETTINGS} onClose={() => {}} /></BackendProvider>, environment);
+  });
+  environment.onCleanup(() => act(() => renderer.unmount()));
+  assert.match(textOf(renderer), /新增正文/);
+  assert.equal(renderer.root.findAllByProps({ 'aria-label': '旧版本代码差异' }).length, 0);
+});
+
 test('diff viewer preserves search, selection, review marks and per-file scroll on close and reopen', async t => {
   const environment = host(t);
   let reads = 0, refreshes = 0;

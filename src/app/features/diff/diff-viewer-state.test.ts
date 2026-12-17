@@ -7,9 +7,9 @@ const staged: FileChange = { id: 'staged', status: 'M', path: 'staged.ts', addit
 const unstaged: FileChange = { id: 'unstaged', status: 'M', path: 'unstaged.ts', additions: 1, deletions: 0, size: '1 KB', staged: false };
 const untracked: FileChange = { id: 'untracked', status: 'A', path: 'new.ts', additions: 1, deletions: 0, size: '1 KB', staged: false, untracked: true };
 
-test('working diff mode excludes untracked files', () => {
+test('working diff mode includes untracked files only in unstaged changes', () => {
   assert.deepEqual(filterWorkingDiffFiles([staged, unstaged, untracked], 'staged'), [staged]);
-  assert.deepEqual(filterWorkingDiffFiles([staged, unstaged, untracked], 'unstaged'), [unstaged]);
+  assert.deepEqual(filterWorkingDiffFiles([staged, unstaged, untracked], 'unstaged'), [unstaged, untracked]);
 });
 
 test('restoring review state retains unchanged files and removes changed or missing entries', () => {
@@ -32,5 +32,5 @@ test('working diff mode defaults to the only populated source and unstaged when 
   assert.equal(chooseDefaultWorkingDiffMode([staged]), 'staged');
   assert.equal(chooseDefaultWorkingDiffMode([unstaged]), 'unstaged');
   assert.equal(chooseDefaultWorkingDiffMode([staged, unstaged]), 'unstaged');
-  assert.equal(chooseDefaultWorkingDiffMode([untracked]), 'unstaged');
+  assert.equal(chooseDefaultWorkingDiffMode([staged, untracked]), 'unstaged');
 });

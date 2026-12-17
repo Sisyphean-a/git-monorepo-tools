@@ -53,7 +53,7 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
     loadedSourceKey.current = '';
     const currentRequest = request;
     const initialWorkingFiles = currentRequest.kind === 'working'
-      ? (repo?.files ?? []).filter(file => !file.untracked)
+      ? (repo?.files ?? [])
       : [];
     const restore = (nextFiles: FileChange[]) => {
       const savedMode = workingModes.current.get(requestKey);
@@ -178,7 +178,7 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
       previousPath: file.previousPath,
       status: file.status,
       staged: currentRequest.kind === 'working' && workingMode === 'staged',
-      untracked: false,
+      untracked: currentRequest.kind === 'working' && Boolean(file.untracked),
       commitHash: currentRequest.kind === 'commit' ? currentRequest.commitHash : undefined,
       parentHash: currentRequest.kind === 'commit' ? commitParentHash : undefined,
       settings,
@@ -193,7 +193,6 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
     let staged = 0;
     let unstaged = 0;
     for (const file of workingFiles) {
-      if (file.untracked) continue;
       if (file.staged) staged += 1;
       else unstaged += 1;
     }
@@ -530,6 +529,7 @@ const SideBySideDiff = memo(function SideBySideDiff({ file, loader, position, on
   onPositionChange: (position: DiffScrollPosition) => void;
   onContentChanged: () => void;
 }) {
+  const single = file.status === 'A';
   const leftScrollRef = useRef<HTMLDivElement>(null);
   const rightScrollRef = useRef<HTMLDivElement>(null);
   const scrollFrame = useRef<number | null>(null);
@@ -627,21 +627,21 @@ const SideBySideDiff = memo(function SideBySideDiff({ file, loader, position, on
     if (state.status !== 'ready') return;
     const leftNode = leftScrollRef.current;
     const rightNode = rightScrollRef.current;
-    if (!leftNode || !rightNode) return;
+    if (!rightNode) return;
     const characterWidth = measureDiffCharacterWidth();
     const toColumns = (node: HTMLDivElement) => Math.max(1, Math.floor((node.clientWidth - DIFF_LINE_NUMBER_WIDTH - DIFF_CELL_HORIZONTAL_PADDING) / characterWidth));
     const updateSize = () => {
-      const nextViewportHeight = Math.min(leftNode.clientHeight || 560, rightNode.clientHeight || 560);
+      const nextViewportHeight = leftNode ? Math.min(leftNode.clientHeight || 560, rightNode.clientHeight || 560) : rightNode.clientHeight || 560;
       setViewportHeight(previous => previous === nextViewportHeight ? previous : nextViewportHeight);
-      const nextWrapColumns = { left: toColumns(leftNode), right: toColumns(rightNode) };
+      const nextWrapColumns = { left: toColumns(leftNode ?? rightNode), right: toColumns(rightNode) };
       setWrapColumns(previous => previous.left === nextWrapColumns.left && previous.right === nextWrapColumns.right ? previous : nextWrapColumns);
     };
     updateSize();
     const observer = new ResizeObserver(updateSize);
-    observer.observe(leftNode);
+    if (leftNode) observer.observe(leftNode);
     observer.observe(rightNode);
     return () => observer.disconnect();
-  }, [state.status]);
+  }, [state.status, single]);
 
   useEffect(() => {
     clearMeasuredRowHeights();
@@ -698,24 +698,27 @@ const SideBySideDiff = memo(function SideBySideDiff({ file, loader, position, on
   useLayoutEffect(() => {
     if (state.status !== 'ready' || wrapColumns.left <= 0 || wrapColumns.right <= 0) return;
     const left = leftScrollRef.current, right = rightScrollRef.current;
-    if (!left || !right) return;
-    left.scrollTop = right.scrollTop = positionRef.current.top;
-    left.scrollLeft = positionRef.current.left;
+    if (!right) return;
+    if (left) {
+      left.scrollTop = positionRef.current.top;
+      left.scrollLeft = positionRef.current.left;
+    }
+    right.scrollTop = positionRef.current.top;
     right.scrollLeft = positionRef.current.right;
   }, [state.status, rowOffsets, wrapColumns.left, wrapColumns.right]);
 
   return (
     <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '50% 50%', flexShrink: 0, height: 28, lineHeight: '28px', color: C.textWeak, background: C.panel1, borderBottom: `1px solid ${C.border}`, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}>
+      {!single && <div style={{ display: 'grid', gridTemplateColumns: '50% 50%', flexShrink: 0, height: 28, lineHeight: '28px', color: C.textWeak, background: C.panel1, borderBottom: `1px solid ${C.border}`, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}>
         <div style={{ paddingLeft: 12, borderRight: `1px solid ${C.border}` }}>旧版本 / 左侧</div>
         <div style={{ paddingLeft: 12 }}>新版本 / 右侧</div>
-      </div>
+      </div>}
       {refreshing && <div role="status" style={{ padding: '4px 12px', color: C.textWeak, fontSize: 10 }}>正在更新差异…</div>}
       {state.status === 'loading' && <div style={{ flex: 1, padding: 18, color: C.textWeak, fontSize: 11 }}>正在读取代码差异…</div>}
       {state.status === 'error' && <div style={{ flex: 1, padding: 18, color: C.deleted, fontSize: 11 }}>{state.message}</div>}
       {state.status === 'ready' && (
-        <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '50% 50%' }}>
-          <DiffColumn
+        <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: single ? '100%' : '50% 50%' }}>
+          {!single && <DiffColumn
             side="left"
             rows={rows}
             viewport={viewport}
@@ -723,9 +726,9 @@ const SideBySideDiff = memo(function SideBySideDiff({ file, loader, position, on
             scrollRef={leftScrollRef}
             onScroll={handleScroll}
             onRowResize={reportRowHeight}
-          />
+          />}
           <DiffColumn
-            side="right"
+            side={single ? 'single' : 'right'}
             rows={rows}
             viewport={viewport}
             rowOffsets={rowOffsets}
@@ -742,7 +745,7 @@ const SideBySideDiff = memo(function SideBySideDiff({ file, loader, position, on
 type DiffRowRegistration = (rowIndex: number, node: HTMLDivElement | null) => void;
 
 function DiffColumn({ side, rows, viewport, rowOffsets, scrollRef, onScroll, onRowResize }: {
-  side: 'left' | 'right';
+  side: 'left' | 'right' | 'single';
   rows: SideBySideRow[];
   viewport: ReturnType<typeof calculateVariableDiffViewport>;
   rowOffsets: number[];
@@ -804,7 +807,7 @@ function DiffColumn({ side, rows, viewport, rowOffsets, scrollRef, onScroll, onR
   );
 }
 
-const SideColumnRowView = memo(function SideColumnRowView({ row, side, height, rowIndex, registerRow, onResize }: { row: SideBySideRow; side: 'left' | 'right'; height: number; rowIndex: number; registerRow: DiffRowRegistration; onResize: (rowIndex: number, height: number, synchronous?: boolean) => void }) {
+const SideColumnRowView = memo(function SideColumnRowView({ row, side, height, rowIndex, registerRow, onResize }: { row: SideBySideRow; side: 'left' | 'right' | 'single'; height: number; rowIndex: number; registerRow: DiffRowRegistration; onResize: (rowIndex: number, height: number, synchronous?: boolean) => void }) {
   const rowRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -825,7 +828,7 @@ const SideColumnRowView = memo(function SideColumnRowView({ row, side, height, r
     <div ref={rowRef} data-diff-row-index={rowIndex} data-diff-row-height={height} style={{ minHeight: height }}>
       {row.kind === 'meta' && <DiffSpecialRow text={side === 'left' ? row.text : ''} color={C.textWeak} background={C.panel1} minHeight={height} />}
       {row.kind === 'hunk' && <DiffSpecialRow text={side === 'left' ? row.text : ''} color={C.needPull} background={`color-mix(in srgb, ${C.needPull} 7%, transparent)`} minHeight={height} />}
-      {row.kind === 'lines' && <DiffCell cell={side === 'left' ? row.left : row.right} minHeight={height} />}
+      {row.kind === 'lines' && <DiffCell single={side === 'single'} cell={side === 'left' ? row.left : row.right} minHeight={height} />}
     </div>
   );
 });
@@ -834,14 +837,14 @@ const DiffSpecialRow = memo(function DiffSpecialRow({ text, color, background, m
   return <div style={{ width: '100%', minWidth: '100%', minHeight, lineHeight: `${DIFF_LINE_HEIGHT}px`, padding: '0 12px', color, background, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', boxSizing: 'border-box' }}>{text || ' '}</div>;
 });
 
-const DiffCell = memo(function DiffCell({ cell, minHeight }: { cell: SideBySideCell; minHeight: number }) {
+const DiffCell = memo(function DiffCell({ cell, minHeight, single }: { single: boolean; cell: SideBySideCell; minHeight: number }) {
   const isAdded = cell.kind === 'added';
   const isDeleted = cell.kind === 'deleted';
-  const background = isAdded ? C.diffAdd : isDeleted ? C.diffDelete : cell.kind === 'empty' ? `color-mix(in srgb, ${C.panel1} 50%, transparent)` : 'transparent';
-  const color = isAdded ? C.added : isDeleted ? C.deleted : cell.kind === 'empty' ? C.textWeak : C.textSecondary;
+  const background = single ? 'transparent' : isAdded ? C.diffAdd : isDeleted ? C.diffDelete : cell.kind === 'empty' ? `color-mix(in srgb, ${C.panel1} 50%, transparent)` : 'transparent';
+  const color = single ? C.textPrimary : isAdded ? C.added : isDeleted ? C.deleted : cell.kind === 'empty' ? C.textWeak : C.textSecondary;
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', width: '100%', minWidth: '100%', minHeight, boxSizing: 'border-box', lineHeight: `${DIFF_LINE_HEIGHT}px`, background, color, borderBottom: `1px solid color-mix(in srgb, ${C.border} 13%, transparent)` }}>
-      <span style={{ position: 'sticky', left: 0, zIndex: 1, alignSelf: 'stretch', flexShrink: 0, width: DIFF_LINE_NUMBER_WIDTH, paddingRight: 8, boxSizing: 'border-box', textAlign: 'right', color: cell.kind === 'empty' ? C.textWeak : `color-mix(in srgb, ${color} 60%, transparent)`, background, userSelect: 'none' }}>{cell.lineNumber ?? ''}</span>
+    <div style={{ display: 'flex', alignItems: 'flex-start', width: '100%', minWidth: '100%', minHeight, boxSizing: 'border-box', lineHeight: `${DIFF_LINE_HEIGHT}px`, background, color, borderBottom: single ? undefined : `1px solid color-mix(in srgb, ${C.border} 13%, transparent)` }}>
+      <span style={{ position: 'sticky', left: 0, zIndex: 1, alignSelf: 'stretch', flexShrink: 0, width: DIFF_LINE_NUMBER_WIDTH, paddingRight: 8, boxSizing: 'border-box', textAlign: 'right', color: single ? C.added : cell.kind === 'empty' ? C.textWeak : `color-mix(in srgb, ${color} 60%, transparent)`, background: single ? C.diffAdd : background, userSelect: 'none' }}>{cell.lineNumber ?? ''}</span>
       <span style={{ display: 'block', flex: 1, minWidth: 0, padding: '0 10px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word', tabSize: 4 }}>{cell.text || ' '}</span>
     </div>
   );

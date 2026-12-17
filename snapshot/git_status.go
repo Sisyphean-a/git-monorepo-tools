@@ -210,15 +210,18 @@ func mergeStatusOnlyChanges(entries []string, staged, unstaged *fileChangeGroup)
 // Flow: 差异查看器只读取已跟踪文件的状态和行数；未跟踪扫描、文件大小与正文均留到各自边界处理。
 func (executor gitExecutor) loadWorkingDiffFiles(repoPath string) ([]FileChange, error) {
 	statusOutput, statusErr := executor.runGitRaw(repoPath, []string{
-		"status", "--porcelain=v1", "-z", "--untracked-files=no", "--no-renames",
+		"status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames",
 	})
-	stagedStatuses, unstagedStatuses := parseWorkingStatus(statusOutput)
+	entries := strings.Split(statusOutput, "\x00")
+	stagedStatuses, unstagedStatuses := parseWorkingStatus(entries)
 	staged, stagedErr := executor.loadWorkingDiffStats(repoPath, true, stagedStatuses)
 	unstaged, unstagedErr := executor.loadWorkingDiffStats(repoPath, false, unstagedStatuses)
 	changes := buildWorkingDiffChanges(staged, true)
 	changes = append(changes, buildWorkingDiffChanges(unstaged, false)...)
+	untracked, untrackedErr := executor.buildUntrackedChanges(repoPath, entries, changes)
+	changes = append(changes, untracked...)
 	slices.SortFunc(changes, compareFileChanges)
-	return changes, firstGitError(statusErr, stagedErr, unstagedErr)
+	return changes, firstGitError(statusErr, stagedErr, unstagedErr, untrackedErr)
 }
 
 func (executor gitExecutor) loadWorkingDiffStats(repoPath string, staged bool, statuses map[string]string) (map[string]FileChange, error) {
@@ -232,10 +235,10 @@ func (executor gitExecutor) loadWorkingDiffStats(repoPath string, staged bool, s
 	return stats, firstGitError(statsErr, parseErr)
 }
 
-func parseWorkingStatus(output string) (map[string]string, map[string]string) {
+func parseWorkingStatus(entries []string) (map[string]string, map[string]string) {
 	staged := map[string]string{}
 	unstaged := map[string]string{}
-	for _, record := range strings.Split(output, "\x00") {
+	for _, record := range entries {
 		if len(record) < 4 || record[2] != ' ' {
 			continue
 		}

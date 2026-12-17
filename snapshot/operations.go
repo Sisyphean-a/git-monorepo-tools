@@ -149,7 +149,7 @@ func (s *Service) GetWorkingDiffFiles(repoID string, request Request) ([]FileCha
 	if err != nil {
 		return nil, err
 	}
-	return newGitExecutor(request).loadWorkingDiffFiles(entry.repoPath)
+	return s.gitExecutor(request).loadWorkingDiffFiles(entry.repoPath)
 }
 
 func (executor gitExecutor) mutateRepo(repo RepoDetail, action string, request Request, body RepoActionRequest) error {

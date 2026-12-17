@@ -323,7 +323,7 @@ func TestGetCommitDetailSupportsMultiLineBody(t *testing.T) {
 	}
 }
 
-func TestGetWorkingDiffFilesSkipsUntrackedAndKeepsStageBoundaries(t *testing.T) {
+func TestGetWorkingDiffFilesIncludesUntrackedAndKeepsStageBoundaries(t *testing.T) {
 	root := t.TempDir()
 	repoPath := filepath.Join(root, "repo")
 	initTestRepo(t, repoPath)
@@ -338,7 +338,7 @@ func TestGetWorkingDiffFilesSkipsUntrackedAndKeepsStageBoundaries(t *testing.T) 
 	if err := os.WriteFile(filepath.Join(repoPath, "tracked.txt"), []byte("base\nstaged\nunstaged\n"), 0o644); err != nil {
 		t.Fatalf("write unstaged change: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(repoPath, "ignored-from-viewer.txt"), []byte("untracked\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repoPath, "新用户召回.md"), []byte("untracked"), 0o644); err != nil {
 		t.Fatalf("write untracked file: %v", err)
 	}
 
@@ -348,16 +348,14 @@ func TestGetWorkingDiffFilesSkipsUntrackedAndKeepsStageBoundaries(t *testing.T) 
 	if err != nil {
 		t.Fatalf("get working diff files: %v", err)
 	}
-	if len(files) != 2 {
-		t.Fatalf("expected staged and unstaged tracked entries only, got %#v", files)
+	if len(files) != 3 {
+		t.Fatalf("expected staged, unstaged and untracked entries, got %#v", files)
 	}
 	if files[0].Path != "tracked.txt" || !files[0].Staged || files[1].Path != "tracked.txt" || files[1].Staged {
 		t.Fatalf("expected stage boundaries to remain visible, got %#v", files)
 	}
-	for _, file := range files {
-		if file.Untracked {
-			t.Fatalf("expected untracked files to be excluded, got %#v", file)
-		}
+	if file := files[2]; file.Path != "新用户召回.md" || !file.Untracked || file.Staged || file.Status != "A" || file.Additions != 1 {
+		t.Fatalf("expected untracked addition, got %#v", file)
 	}
 }
 
