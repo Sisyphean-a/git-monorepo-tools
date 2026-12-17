@@ -23,6 +23,7 @@
 - 后台任务经 `App.ListBackgroundTasks`、`StartBackgroundTask`、`StopBackgroundTask`、`ReadBackgroundTaskLog` 与 `ForgetBackgroundTask` 访问独立管理器；领域 DTO 与 `BackgroundTaskBackend` 对应，组件仍只调用应用层端口。`background-task-state` 只携带任务身份与状态，禁止携带日志；日志按项目 ID、配置 ID、runId 和字节游标显式读取，关闭弹窗不需要后端日志订阅或续租。会话、revision、游标与回收协议统一见 [后台任务运行时](background-tasks.md)。
 - Docker 使用 `GetDockerProject`、`StartDockerOperation`、`GetDockerOperation`、`ReadDockerLogs`，经 `DockerBackend` 访问。Go 校验工作树标识与绝对路径，将参数化 CLI 固定到检测过的本地套接字，Compose 变更串行并核对同名容器的工作目录；仅有未证实归属的数据卷或网络时拒绝启动，不接管或删除。更新按构建、启动、检查分阶段：只拉取缺失且允许拉取的非构建镜像，启动不拉取同名远端标签，事后核对容器镜像并在有健康检查时等待通过。支持 Docker API 1.49 的引擎和 CLI 以容器实际平台将已捕获的镜像 ID 解析为平台清单后核对，不能用 OCI 索引 ID 与容器的镜像配置 ID 直接判不匹配；状态展示与更新校验共用此规则。仅保留最近一轮操作及有界输出，不落盘；Docker 页可见且聚焦时才读取运行中操作进度。App 退出取消本应用发出的 CLI 进程，不撤销已发生的 Docker 变更。
 - `App.RecordTerminalDiagnostic` 是前端持久化终端生命周期元数据的唯一绑定；只接收结构化白名单，不接收终端正文，写入失败须拒绝。默认开启、轮转与隐私规则统一见[正式版诊断日志](terminal-runtime.md#正式版诊断日志)。
+- Windows 窗口激活期间同步向 WebView2 交接焦点可能导致微软拼音丢失光标位置，候选窗出现在屏幕左上角。`main.go` 在创建应用前通过 `window_focus_windows.go` 配置 `WndProcInterceptor`，让 Windows 先完成激活，再将激活和获得焦点消息交给 Wails 3.1.0。只在焦点仍属于同一窗口树时恢复，失活立即交付。升级时核对 [Wails #6596](https://github.com/wailsapp/wails/pull/6596)，避免重复延后焦点。
 - `frontend/bindings/` 只通过 `npm run bindings` 更新。事件在 `main.go` 注册类型；应用层端口不依赖 Wails。Windows 正式版保留 `git-monorepo-tools.exe` 和默认页面源，避免 WebView2 改用新配置目录或新的本地存储。
 
 ## 变更规则

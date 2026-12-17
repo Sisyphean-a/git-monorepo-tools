@@ -38,11 +38,13 @@ func main() {
 	app.recordTerminalEvent(record)
 
 	const title = "Git Monorepo Tools"
-	host := application.New(application.Options{
+	options := application.Options{
 		Name:     title,
 		Services: []application.Service{application.NewService(app)},
 		Assets:   application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
-	})
+	}
+	configureWindowFocus(&options)
+	host := application.New(options)
 	window := host.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: title, Width: 1440, Height: 900,
 		URL:             "/",

@@ -25,6 +25,7 @@ import {
 } from './terminal-protocol-observer';
 import { createTerminalLinkProvider } from './terminal-link-provider';
 import { scheduleTerminalImeFocusReset } from './terminal-ime-focus';
+import { bindTerminalImeInput } from './terminal-ime-input';
 import {
   describeTerminalKeyboardEvent,
   describeTerminalInputError,
@@ -70,6 +71,7 @@ export function RepoTerminalSurface({
   const inputQueueRef = useRef(Promise.resolve());
   const resizeFrameRef = useRef<number | null>(null);
   const imeFocusFrameRef = useRef<number | null>(null);
+  const imeInputRef = useRef<ReturnType<typeof bindTerminalImeInput> | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const toastIdRef = useRef(0);
   const inputTraceSequenceRef = useRef(0);
@@ -258,14 +260,28 @@ export function RepoTerminalSurface({
     };
   };
 
+  const resetImeFocus = () => {
+    const terminal = terminalRef.current;
+    if (!terminal) return;
+    const initialFocus = document.activeElement;
+    imeFocusFrameRef.current = scheduleTerminalImeFocusReset(terminal, {
+      request: callback => requestAnimationFrame(callback),
+      cancel: handle => cancelAnimationFrame(handle),
+    }, imeFocusFrameRef.current, () => {
+      return retentionViewRef.current.active && !closeRequestedRef.current &&
+        !imeInputRef.current?.pending() &&
+        (document.activeElement === initialFocus || document.activeElement === document.body);
+    });
+  };
+
   const scheduleResize = () => {
-    if (!active || closeRequestedRef.current) return;
+    if (!retentionViewRef.current.active || closeRequestedRef.current) return;
     if (resizeFrameRef.current !== null) {
       cancelAnimationFrame(resizeFrameRef.current);
     }
     resizeFrameRef.current = requestAnimationFrame(() => {
       resizeFrameRef.current = null;
-      if (closeRequestedRef.current) return;
+      if (!retentionViewRef.current.active || closeRequestedRef.current) return;
       const fitAddon = fitAddonRef.current;
       const session = surfaceSession.getSession();
       if (!fitAddon) return;
@@ -276,13 +292,7 @@ export function RepoTerminalSurface({
         void terminalWorkspace.resize(session.sessionId, nextSize.cols, nextSize.rows)
           .catch(resizeError => setError(resizeError instanceof Error ? resizeError.message : '终端尺寸同步失败'));
       }
-      const terminal = terminalRef.current;
-      if (terminal) {
-        imeFocusFrameRef.current = scheduleTerminalImeFocusReset(terminal, {
-          request: callback => requestAnimationFrame(callback),
-          cancel: handle => cancelAnimationFrame(handle),
-        }, imeFocusFrameRef.current);
-      }
+      resetImeFocus();
     });
   };
 
@@ -511,7 +521,12 @@ export function RepoTerminalSurface({
       openLocalPath: backend.openLocalPath,
     }, showToast));
     terminal.attachCustomKeyEventHandler(event => {
-      recordInputTrace('xterm 键盘事件', describeTerminalKeyboardEvent(event));
+      const imeOwnsKey = imeInputRef.current?.ownsKeyEvent(event);
+      if (inputInspectorOpenRef.current) {
+        const detail = `${describeTerminalKeyboardEvent(event)} keyCode=${event.keyCode} charCode=${event.charCode}`;
+        recordInputTrace('xterm 键盘事件', imeOwnsKey ? detail + ' 交由组合输入发送' : detail);
+      }
+      if (imeOwnsKey) return false;
       return handleWindowsTerminalShortcutEvent(event, {
         hasSelection: () => terminal.hasSelection(),
       copySelection: () => {
@@ -557,6 +572,7 @@ export function RepoTerminalSurface({
     xtermViewport?.addEventListener('scroll', scrollGuard, { passive: true });
 
     const textarea = terminal.textarea;
+    if (textarea) imeInputRef.current = bindTerminalImeInput(textarea);
     const handleCompositionStart = () => {
       commandTrackerRef.current.beginComposition();
       publishTerminalContent();
@@ -598,6 +614,8 @@ export function RepoTerminalSurface({
       }
       viewportRef.current?.removeEventListener('contextmenu', contextMenuHandler);
       xtermViewport?.removeEventListener('scroll', scrollGuard);
+      imeInputRef.current?.dispose();
+      imeInputRef.current = null;
       textarea?.removeEventListener('compositionstart', handleCompositionStart);
       textarea?.removeEventListener('compositionend', handleCompositionEnd);
       inputDisposable.dispose();
@@ -720,6 +738,7 @@ export function RepoTerminalSurface({
         onClear={clearInputTrace}
         onClose={() => {
           inputInspectorOpenRef.current = false;
+          clearInputTrace();
           setInputInspectorOpen(false);
         }}
         onTrace={recordInputTrace}

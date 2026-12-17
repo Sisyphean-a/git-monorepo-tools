@@ -8,18 +8,19 @@ export interface TerminalImeFocusScheduler {
   cancel(handle: number): void;
 }
 
-/**
- * Effect: reset WebView2's IME focus context after xterm moves or resizes.
- * Guarantee: only the newest scheduled focus restoration can run.
- */
+// xterm 失焦时会清空输入框，组合输入期间不能重建 WebView2 的输入法焦点。
 export function scheduleTerminalImeFocusReset(
   terminal: TerminalImeFocusTarget,
   scheduler: TerminalImeFocusScheduler,
   pendingHandle: number | null,
-): number {
+  canReset: () => boolean,
+): number | null {
   if (pendingHandle !== null) {
     scheduler.cancel(pendingHandle);
   }
+  if (!canReset()) return null;
   terminal.blur();
-  return scheduler.request(() => terminal.focus());
+  return scheduler.request(() => {
+    if (canReset()) terminal.focus();
+  });
 }

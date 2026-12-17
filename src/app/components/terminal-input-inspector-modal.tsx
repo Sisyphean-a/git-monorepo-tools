@@ -82,9 +82,25 @@ export function TerminalInputInspectorModal({
         }),
       );
     };
+    const textarea = terminal?.textarea;
+    const inputParent = textarea?.parentElement;
+    const handleInputEvent = (event: Event) => {
+      if (event.target !== textarea) return;
+      const detail = event instanceof InputEvent
+        ? `${event.type} ${event.inputType} composing=${event.isComposing} length=${event.data?.length ?? 0}${event.cancelBubble ? ' 交由组合输入发送' : ''}`
+        : event instanceof CompositionEvent ? `${event.type} length=${event.data.length}` : event.type;
+      const position = textarea && (event.type === 'compositionstart' ||
+        (event instanceof InputEvent && event.type === 'beforeinput' && event.inputType === 'insertText'))
+        ? JSON.stringify({ rect: readTerminalElementRect(textarea), focused: document.activeElement === textarea })
+        : undefined;
+      onTraceRef.current('浏览器事件', detail, position);
+    };
+    const inputEvents = ['focus', 'blur', 'compositionstart', 'compositionend', 'beforeinput', 'input'];
+    for (const type of inputEvents) inputParent?.addEventListener(type, handleInputEvent, true);
     window.addEventListener('keydown', handleKeyDown, true);
     window.addEventListener('wheel', handleWheel, { capture: true, passive: true });
     return () => {
+      for (const type of inputEvents) inputParent?.removeEventListener(type, handleInputEvent, true);
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('wheel', handleWheel, true);
     };
