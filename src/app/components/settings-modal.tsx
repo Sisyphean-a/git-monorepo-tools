@@ -10,8 +10,17 @@ import { withScanRoots } from '../application/settings-actions';
 import { toggleFavoriteRepoIds } from '../domain/favorite-repos';
 import { FormRow, Toggle } from './settings-modal-shared';
 
+const tabs = [
+  { key: 'repositories', label: '仓库' },
+  { key: 'ai-commit', label: 'AI 提交' },
+  { key: 'git-behavior', label: 'Git 行为' },
+  { key: 'appearance', label: '外观' },
+  { key: 'terminal-operations', label: '终端操作' },
+] as const;
+
 interface SettingsModalProps {
   repos: Repo[];
+  testGitConnection: (repo: Repo, settings: AppSettings) => Promise<string>;
   settings: AppSettings;
   open: boolean;
   initialTab?: SettingsTab;
@@ -26,9 +35,10 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   repos,
+  testGitConnection,
   settings,
   open,
-  initialTab = 'ai-commit',
+  initialTab = tabs[0].key,
   onClose,
   onSave,
   onAddScanRoot,
@@ -87,14 +97,6 @@ export function SettingsModal({
       favoriteRepoIds: toggleFavoriteRepoIds(current.favoriteRepoIds, repoIds),
     }));
   };
-
-  const tabs: { key: SettingsTab | 'appearance'; label: string }[] = [
-    { key: 'repositories', label: '仓库' },
-    { key: 'ai-commit', label: 'AI 提交' },
-    { key: 'git-behavior', label: 'Git 行为' },
-    { key: 'appearance', label: '外观' },
-    { key: 'terminal-operations', label: '终端操作' },
-  ];
 
   return (
     <>
@@ -168,7 +170,7 @@ export function SettingsModal({
             )}
             {tab === 'appearance' && <AppearanceTab />}
             {tab === 'ai-commit' && <AICommitSettingsTab draft={draft} setDraft={setDraft} />}
-            {tab === 'git-behavior' && <GitBehaviorSettingsTab draft={draft} setDraft={setDraft} />}
+            {tab === 'git-behavior' && <GitBehaviorSettingsTab draft={draft} setDraft={setDraft} repos={repos} testGitConnection={testGitConnection} />}
             {tab === 'terminal-operations' && (
               <FormRow label="终端右键操作">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>

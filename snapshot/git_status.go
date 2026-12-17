@@ -15,7 +15,6 @@ import (
 )
 
 var (
-	remoteFetchRetryDelays   = []time.Duration{0, 0, 5 * time.Second}
 	sleepForRemoteFetchRetry = time.Sleep
 	runRemoteFetch           = func(executor gitExecutor, repoPath, remote string) error {
 		_, err := executor.runGit(repoPath, []string{"fetch", "--prune", "--quiet", remote})
@@ -63,17 +62,19 @@ func (executor gitExecutor) readStatusAfterRemoteSync(repoPath string) (parsedSt
 }
 
 func (executor gitExecutor) refreshRemoteWithRetry(repoPath, remote string) error {
-	var lastErr error
-	for _, delay := range remoteFetchRetryDelays {
-		if delay > 0 {
-			sleepForRemoteFetchRetry(delay)
-		}
-		lastErr = runRemoteFetch(executor, repoPath, remote)
-		if lastErr == nil {
-			return nil
-		}
+	// 远端检查的重试共享一次操作的超时预算，不延长手动拉取和推送的等待时间。
+	deadline := time.Now().Add(executor.timeout)
+	err := runRemoteFetch(executor, repoPath, remote)
+	const delay = time.Second
+	if err == nil || !transientGitFailure(err) || time.Until(deadline) <= delay {
+		return err
 	}
-	return lastErr
+	sleepForRemoteFetchRetry(delay)
+	executor.timeout = time.Until(deadline)
+	if executor.timeout <= 0 {
+		return err
+	}
+	return runRemoteFetch(executor, repoPath, remote)
 }
 
 func parseStatus(output string) parsedStatus {

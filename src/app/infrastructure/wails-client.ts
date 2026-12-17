@@ -85,6 +85,10 @@ export async function refreshRepo(
   return await App.RefreshRepo(repoId, buildSnapshotRequest(settings, options, target)) as RepoSnapshotUpdate;
 }
 
+export async function testGitConnection(repo: RepoRefreshTarget & { id: string }, settings: AppSettings) {
+  return App.TestGitConnection(repo.id, buildSnapshotRequest(settings, undefined, repo));
+}
+
 export async function mutateRepo(repoId: string, action: RepoMutationAction, settings?: AppSettings, body?: Record<string, unknown>) {
   if (!WAILS_REPO_ACTIONS.has(action)) {
     throw new Error(`未迁移的仓库动作：${action}`);

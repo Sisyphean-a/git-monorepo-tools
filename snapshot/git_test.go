@@ -90,72 +90,41 @@ func TestRunGitTimeoutStopsChildProcess(t *testing.T) {
 	}
 }
 
-func TestRefreshRemoteWithRetryRetriesImmediatelyAndAfterDelay(t *testing.T) {
-	originalFetch := runRemoteFetch
-	originalSleep := sleepForRemoteFetchRetry
-	originalDelays := remoteFetchRetryDelays
-	t.Cleanup(func() {
-		runRemoteFetch = originalFetch
-		sleepForRemoteFetchRetry = originalSleep
-		remoteFetchRetryDelays = originalDelays
-	})
-
-	attempts := 0
-	sleeps := []time.Duration{}
-	runRemoteFetch = func(_ gitExecutor, repoPath, remote string) error {
-		attempts++
-		if attempts < 3 {
-			return errors.New("handshake failed")
-		}
-		return nil
-	}
-	sleepForRemoteFetchRetry = func(delay time.Duration) {
-		sleeps = append(sleeps, delay)
-	}
-	remoteFetchRetryDelays = []time.Duration{0, 0, 5 * time.Second}
-
-	if err := defaultGitExecutor().refreshRemoteWithRetry("repo", "origin"); err != nil {
-		t.Fatalf("expected retry to recover, got %v", err)
-	}
-	if attempts != 3 {
-		t.Fatalf("expected 3 fetch attempts, got %d", attempts)
-	}
-	if len(sleeps) != 1 || sleeps[0] != 5*time.Second {
-		t.Fatalf("expected one delayed retry after 5s, got %#v", sleeps)
-	}
-}
-
-func TestRefreshRemoteWithRetryReturnsLastFailure(t *testing.T) {
-	originalFetch := runRemoteFetch
-	originalSleep := sleepForRemoteFetchRetry
-	originalDelays := remoteFetchRetryDelays
-	t.Cleanup(func() {
-		runRemoteFetch = originalFetch
-		sleepForRemoteFetchRetry = originalSleep
-		remoteFetchRetryDelays = originalDelays
-	})
-
-	lastErr := errors.New("still failing")
-	attempts := 0
-	sleeps := []time.Duration{}
-	runRemoteFetch = func(_ gitExecutor, repoPath, remote string) error {
-		attempts++
-		return lastErr
-	}
-	sleepForRemoteFetchRetry = func(delay time.Duration) {
-		sleeps = append(sleeps, delay)
-	}
-	remoteFetchRetryDelays = []time.Duration{0, 0, 5 * time.Second}
-
-	err := defaultGitExecutor().refreshRemoteWithRetry("repo", "origin")
-	if !errors.Is(err, lastErr) {
-		t.Fatalf("expected last fetch error, got %v", err)
-	}
-	if attempts != 3 {
-		t.Fatalf("expected 3 fetch attempts, got %d", attempts)
-	}
-	if len(sleeps) != 1 || sleeps[0] != 5*time.Second {
-		t.Fatalf("expected one delayed retry after 5s, got %#v", sleeps)
+func TestRefreshRemoteRetriesOnlyTransientFailuresWithinDeadline(t *testing.T) {
+	originalFetch, originalSleep := runRemoteFetch, sleepForRemoteFetchRetry
+	t.Cleanup(func() { runRemoteFetch, sleepForRemoteFetchRetry = originalFetch, originalSleep })
+	sleepForRemoteFetchRetry = func(time.Duration) {}
+	for _, tc := range []struct {
+		message  string
+		timeout  time.Duration
+		attempts int
+	}{
+		{"Connection reset by peer", time.Minute, 2},
+		{"error: 503", time.Minute, 2},
+		{"early EOF", time.Second, 1},
+		{"Permission denied (publickey)", time.Minute, 1},
+		{"Authentication failed", time.Minute, 1},
+		{"SSL certificate problem", time.Minute, 1},
+		{"repository not found", time.Minute, 1},
+		{"git fetch 超时（1m0s）", time.Minute, 1},
+		{"unknown failure", time.Minute, 1},
+	} {
+		t.Run(tc.message, func(t *testing.T) {
+			var attempts int
+			var last error
+			runRemoteFetch = func(e gitExecutor, path, remote string) error {
+				attempts++
+				if attempts > 1 && (e.timeout <= 0 || e.timeout > tc.timeout) {
+					t.Fatalf("invalid retry budget %s", e.timeout)
+				}
+				last = errors.New(tc.message)
+				return last
+			}
+			err := (gitExecutor{timeout: tc.timeout}).refreshRemoteWithRetry("repo", "origin")
+			if attempts != tc.attempts || !errors.Is(err, last) {
+				t.Fatalf("attempts=%d error=%v", attempts, err)
+			}
+		})
 	}
 }
 

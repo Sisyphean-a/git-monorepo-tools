@@ -68,6 +68,7 @@ type AIProxySettings struct {
 }
 
 type GitProxySettings struct {
+	Direct  bool   `json:"direct,omitempty"`
 	Enabled bool   `json:"enabled"`
 	Host    string `json:"host"`
 	Port    int    `json:"port"`

@@ -1,15 +1,35 @@
 import { C } from '../theme';
-import type { Dispatch, SetStateAction } from 'react';
-import type { AppSettings } from '../domain/types';
+import { useState, type Dispatch, type SetStateAction } from 'react';
+import type { AppSettings, Repo } from '../domain/types';
 import { FormRow, Input, Select, Toggle } from './settings-modal-shared';
 
 interface GitBehaviorSettingsTabProps {
+  repos?: Repo[];
+  testGitConnection?: (repo: Repo, settings: AppSettings) => Promise<string>;
   draft: AppSettings;
   setDraft: Dispatch<SetStateAction<AppSettings>>;
 }
 
-export function GitBehaviorSettingsTab({ draft, setDraft }: GitBehaviorSettingsTabProps) {
+export function GitBehaviorSettingsTab({ draft, setDraft, repos = [], testGitConnection }: GitBehaviorSettingsTabProps) {
   const gitBehavior = draft.gitBehavior;
+  const { proxy } = gitBehavior;
+  const [repoId, setRepoId] = useState('');
+  const repo = repos.find(item => item.id === repoId) ?? repos[0];
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState<{ key: string; message: string }>();
+  const key = JSON.stringify([repo?.id, proxy, gitBehavior.timeoutSeconds]);
+  async function checkConnection() {
+    if (!repo || !testGitConnection) return;
+    setTesting(true);
+    setResult(undefined);
+    try {
+      setResult({ key, message: await testGitConnection(repo, draft) });
+    } catch (error) {
+      setResult({ key, message: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setTesting(false);
+    }
+  }
 
   return (
     <div>
@@ -34,13 +54,20 @@ export function GitBehaviorSettingsTab({ draft, setDraft }: GitBehaviorSettingsT
           ]}
         />
       </FormRow>
-      <FormRow label="Git 代理">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <div>
-            <div style={{ color: C.textSecondary, fontSize: 12, fontWeight: 500 }}>启用手动代理</div>
-            <div style={{ color: C.textWeak, fontSize: 11 }}>内置 Git 的 fetch / pull / push 会走这个代理</div>
-          </div>
-          <Toggle checked={gitBehavior.proxy.enabled} onChange={() => setDraft(current => ({ ...current, gitBehavior: { ...current.gitBehavior, proxy: { ...current.gitBehavior.proxy, enabled: !current.gitBehavior.proxy.enabled } } }))} />
+      <FormRow label="Git HTTP / HTTPS 代理">
+        <Select
+          value={proxy.enabled ? 'manual' : proxy.direct ? 'direct' : 'inherit'}
+          onChange={mode => setDraft(current => ({ ...current, gitBehavior: { ...current.gitBehavior, proxy: {
+            ...current.gitBehavior.proxy, enabled: mode === 'manual', direct: mode === 'direct',
+          } } }))}
+          options={[
+            { value: 'inherit', label: '跟随环境和 Git 配置' },
+            { value: 'direct', label: '直接连接' },
+            { value: 'manual', label: '手动 HTTP 代理' },
+          ]}
+        />
+        <div style={{ color: C.textWeak, fontSize: 11, marginTop: 6 }}>
+          SSH 使用独立的 SSH 配置。下方地址仅在手动模式生效，仍遵循 NO_PROXY 和远端专属代理规则。
         </div>
       </FormRow>
       <div style={{ display: 'flex', gap: 12 }}>
@@ -66,6 +93,19 @@ export function GitBehaviorSettingsTab({ draft, setDraft }: GitBehaviorSettingsT
           </FormRow>
         </div>
       </div>
+      <FormRow label="测试远端连接">
+        {repo ? <>
+          <Select value={repo.id} onChange={setRepoId} options={repos.map(item => ({ value: item.id, label: item.name + ' · ' + item.path }))} />
+          <div style={{ display: 'flex', alignItems: 'center', marginTop: 8, gap: 10 }}>
+            <button type="button" disabled={testing} onClick={checkConnection} style={{ flexShrink: 0, color: C.textPrimary, background: 'transparent', border: '1px solid ' + C.border, padding: '5px 10px', borderRadius: 5, cursor: testing ? 'wait' : 'pointer' }}>
+              {testing ? '测试中…' : '测试连接'}
+            </button>
+            <span role="status" style={{ color: C.textSecondary, fontSize: 11 }}>
+              {result?.key === key ? result.message : '用当前设置读取上游远端 HEAD，未设置上游时测试 origin。'}
+            </span>
+          </div>
+        </> : <span style={{ color: C.textWeak, fontSize: 11 }}>添加仓库后可测试连接</span>}
+      </FormRow>
       <FormRow label="批量 Pull 策略">
         <Select
           value={gitBehavior.pullStrategy}

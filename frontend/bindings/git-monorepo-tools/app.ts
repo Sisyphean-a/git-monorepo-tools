@@ -182,6 +182,10 @@ export function StopRepoCommand(streamID: string): $CancellablePromise<void> {
     return $Call.ByName("main.App.StopRepoCommand", streamID);
 }
 
+export function TestGitConnection(repoID: string, request: snapshot$0.Request): $CancellablePromise<string> {
+    return $Call.ByName("main.App.TestGitConnection", repoID, request);
+}
+
 export function WriteTerminalInput(sessionID: string, data: string): $CancellablePromise<void> {
     return $Call.ByName("main.App.WriteTerminalInput", sessionID, data);
 }

@@ -114,6 +114,7 @@ export function sanitizeSettings(value: unknown): AppSettings {
   draft.gitBehavior.concurrency = sanitizeNumber(gitBehavior.concurrency, draft.gitBehavior.concurrency, [1, 2, 3, 5]);
   draft.gitBehavior.timeoutSeconds = sanitizeNumber(gitBehavior.timeoutSeconds, draft.gitBehavior.timeoutSeconds, [30, 60, 120]);
   draft.gitBehavior.proxy.enabled = sanitizeBoolean(proxy.enabled, draft.gitBehavior.proxy.enabled);
+  if (proxy.direct === true && !draft.gitBehavior.proxy.enabled) draft.gitBehavior.proxy.direct = true;
   draft.gitBehavior.proxy.host = sanitizeText(proxy.host, draft.gitBehavior.proxy.host);
   draft.gitBehavior.proxy.port = sanitizePort(proxy.port, draft.gitBehavior.proxy.port);
   draft.terminalOperations.rightClickCopyPaste = sanitizeBoolean(terminalOperations.rightClickCopyPaste, draft.terminalOperations.rightClickCopyPaste);

@@ -18,6 +18,7 @@ import (
 type workspaceService interface {
 	BuildAppSnapshot(snapshot.Request) (snapshot.AppSnapshot, error)
 	BuildWorkspaceBootstrap(snapshot.Request) (snapshot.WorkspaceBootstrap, error)
+	TestGitConnection(string, snapshot.Request) (string, error)
 	RefreshRepo(string, snapshot.Request) (snapshot.RepoSnapshotUpdate, error)
 	MutateRepo(string, string, snapshot.Request, snapshot.RepoActionRequest) (snapshot.RepoSnapshotUpdate, error)
 	RunBatch(string, snapshot.Request) (snapshot.BatchResult, error)
@@ -201,6 +202,10 @@ func (a *App) GetSnapshot(request snapshot.Request) (snapshot.AppSnapshot, error
 
 func (a *App) GetWorkspaceBootstrap(request snapshot.Request) (snapshot.WorkspaceBootstrap, error) {
 	return a.workspace.BuildWorkspaceBootstrap(request)
+}
+
+func (a *App) TestGitConnection(repoID string, request snapshot.Request) (string, error) {
+	return a.workspace.TestGitConnection(repoID, request)
 }
 
 func (a *App) RefreshRepo(repoID string, request snapshot.Request) (snapshot.RepoSnapshotUpdate, error) {

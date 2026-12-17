@@ -18,6 +18,7 @@ type gitCommandSpec struct {
 	args             []string
 	allowedExitCodes map[int]bool
 	stdin            io.Reader
+	probeHTTP        *bool
 }
 
 func runGit(repoPath string, args []string) (string, error) {
@@ -70,14 +71,32 @@ func (executor gitExecutor) runCommandRaw(spec gitCommandSpec) (string, error) {
 }
 
 func (executor gitExecutor) runCommandRawWithLimit(spec gitCommandSpec, maxBytes int) (string, bool, error) {
-	cmd := exec.Command(spec.executable, append([]string{"-C", spec.repoPath}, spec.args...)...)
+	args := []string{"-C", spec.repoPath}
+	if spec.executable == "git" {
+		switch {
+		case executor.proxy.Direct:
+			args = append(args, "-c", "http.proxy=")
+		case executor.proxy.Enabled:
+			args = append(args, "-c", "http.proxy="+executor.proxy.url())
+		}
+	}
+	cmd := exec.Command(spec.executable, append(args, spec.args...)...)
 	applyBackgroundProcessAttrs(cmd)
 	cmd.Env = buildGitProcessEnv(executor.proxy)
+	if spec.probeHTTP != nil {
+		cmd.Env = append(cmd.Env, "GIT_TRACE_CURL=1", "GIT_TRACE_CURL_NO_DATA=1", "GIT_TRACE_REDACT=1")
+	}
 	cmd.Stdin = spec.stdin
 	stdout := newCommandOutputBuffer(maxBytes)
 	stderr := newCommandOutputBuffer(maxGitErrorOutputBytes)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
+	if spec.probeHTTP != nil {
+		defer func() {
+			trace := stderr.String()
+			*spec.probeHTTP = strings.Contains(trace, "=> Send header: CONNECT ") || strings.Contains(trace, "=> Send header: GET http://")
+		}()
+	}
 	if err := cmd.Start(); err != nil {
 		return "", false, err
 	}

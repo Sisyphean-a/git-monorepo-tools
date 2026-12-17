@@ -291,7 +291,7 @@ export function Workspace({
         onOpenFolder={handleOpenFolder}
         onOpenTerminal={handleOpenTerminal}
         onOpenDiffViewer={() => onOpenDiffViewer({ kind: 'working', repoId: repo.id })}
-        onOpenSettings={() => onOpenSettings('git-behavior')}
+        onOpenSettings={() => onOpenSettings()}
       />
 
       {isConflict && <ConflictBanner repo={repo} onOpenConflicts={handleOpenConflicts} onViewLog={handleViewLog} />}

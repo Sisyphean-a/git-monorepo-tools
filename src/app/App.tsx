@@ -18,6 +18,7 @@ import { useBatchController } from './application/use-batch-controller';
 import { useWorkspaceController } from './application/use-workspace-controller';
 import type { DiffViewerRequest, SettingsTab } from './domain/types';
 import { settingsStore } from './infrastructure/settings-store';
+import { testGitConnection } from './infrastructure/wails-client';
 import { wailsAppBackend } from './infrastructure/wails-app-backend';
 import { C } from './theme';
 
@@ -153,6 +154,7 @@ function AppDialogs({
         settings={workspace.settings}
         open={dialogs.settingsOpen}
         initialTab={dialogs.settingsTab}
+        testGitConnection={testGitConnection}
         onClose={dialogs.closeSettings}
         onSave={settings => {
           workspace.saveSettings(settings);
@@ -214,7 +216,7 @@ function useDialogs() {
   const [tasksOpen, setTasksOpen] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>('ai-commit');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>();
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [diffViewerRequest, setDiffViewerRequest] = useState<DiffViewerRequest | null>(null);
   return {
@@ -229,7 +231,7 @@ function useDialogs() {
     closeAddMenu: () => setAddMenuOpen(false),
     settingsOpen,
     settingsTab,
-    openSettings: (tab: SettingsTab = 'git-behavior') => {
+    openSettings: (tab?: SettingsTab) => {
       setSettingsTab(tab);
       setSettingsOpen(true);
     },

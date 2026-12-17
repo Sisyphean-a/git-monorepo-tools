@@ -2,6 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_SETTINGS, loadSettings, sanitizeSettings, saveSettings } from './settings-store.js';
 
+test('Git proxy keeps existing modes and persists explicit direct connections', () => {
+  const proxy = (value: object) => sanitizeSettings({ gitBehavior: { proxy: value } }).gitBehavior.proxy;
+  assert.equal(proxy({ enabled: false }).direct, undefined);
+  assert.equal(proxy({ enabled: true }).enabled, true);
+  assert.equal(proxy({ enabled: false, direct: true }).direct, true);
+});
+
 test('terminal right-click action is opt-in and survives settings reload', () => {
   assert.equal(sanitizeSettings({}).terminalOperations.rightClickCopyPaste, false);
   assert.equal(sanitizeSettings({ terminalOperations: { rightClickCopyPaste: 'true' } }).terminalOperations.rightClickCopyPaste, false);

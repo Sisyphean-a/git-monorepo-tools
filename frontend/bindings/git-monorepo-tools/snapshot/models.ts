@@ -183,6 +183,7 @@ export interface FileDiffRequest {
 }
 
 export interface GitProxySettings {
+    "direct"?: boolean;
     "enabled": boolean;
     "host": string;
     "port": number;

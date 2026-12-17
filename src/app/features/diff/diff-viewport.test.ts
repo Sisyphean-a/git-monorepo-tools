@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDiffRowOffsets, calculateDiffViewport, calculateVariableDiffViewport, DIFF_LINE_HEIGHT } from './diff-viewport.js';
+import { buildDiffRowOffsets, calculateVariableDiffViewport, DIFF_LINE_HEIGHT } from './diff-viewport.js';
 
 test('diff viewport renders visible rows with overscan', () => {
-  const viewport = calculateDiffViewport({
-    lineCount: 100,
+  const rowOffsets = buildDiffRowOffsets(Array(100).fill(DIFF_LINE_HEIGHT));
+  const viewport = calculateVariableDiffViewport({
+    rowOffsets,
     scrollTop: 20 * DIFF_LINE_HEIGHT,
     viewportHeight: 10 * DIFF_LINE_HEIGHT,
   });
 
   assert.deepEqual(viewport, {
+    rowOffsets,
     start: 12,
     end: 38,
     offsetTop: 12 * DIFF_LINE_HEIGHT,
@@ -31,13 +33,13 @@ test('variable diff viewport uses wrapped row heights and offsets', () => {
 });
 
 test('diff viewport clamps the first and last rows', () => {
-  const first = calculateDiffViewport({
-    lineCount: 5,
+  const first = calculateVariableDiffViewport({
+    rowOffsets: buildDiffRowOffsets(Array(5).fill(DIFF_LINE_HEIGHT)),
     scrollTop: -20,
     viewportHeight: 10 * DIFF_LINE_HEIGHT,
   });
-  const last = calculateDiffViewport({
-    lineCount: 100,
+  const last = calculateVariableDiffViewport({
+    rowOffsets: buildDiffRowOffsets(Array(100).fill(DIFF_LINE_HEIGHT)),
     scrollTop: 95 * DIFF_LINE_HEIGHT,
     viewportHeight: 10 * DIFF_LINE_HEIGHT,
   });
@@ -48,8 +50,8 @@ test('diff viewport clamps the first and last rows', () => {
 });
 
 test('diff viewport clamps a stale scroll position after content shrinks', () => {
-  const viewport = calculateDiffViewport({
-    lineCount: 5,
+  const viewport = calculateVariableDiffViewport({
+    rowOffsets: buildDiffRowOffsets(Array(5).fill(DIFF_LINE_HEIGHT)),
     scrollTop: 95 * DIFF_LINE_HEIGHT,
     viewportHeight: 10 * DIFF_LINE_HEIGHT,
   });

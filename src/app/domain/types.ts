@@ -102,6 +102,7 @@ export interface AIProxySettings {
 }
 
 export interface GitProxySettings {
+  direct?: boolean;
   enabled: boolean;
   host: string;
   port: number;

@@ -1,8 +1,9 @@
 package snapshot
 
 import (
-	"fmt"
+	"net"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -30,13 +31,20 @@ func defaultGitExecutor() gitExecutor {
 	return newGitExecutor(Request{})
 }
 
+func (proxy GitProxySettings) url() string {
+	return "http://" + net.JoinHostPort(strings.Trim(proxy.Host, "[]"), strconv.Itoa(proxy.Port))
+}
+
 func buildGitProcessEnv(proxy GitProxySettings) []string {
 	env := os.Environ()
+	if proxy.Direct {
+		return append(withoutProxyEnv(env), "NO_PROXY=*", "no_proxy=*")
+	}
 	if !proxy.Enabled {
 		return env
 	}
 
-	proxyURL := fmt.Sprintf("http://%s:%d", proxy.Host, proxy.Port)
+	proxyURL := proxy.url()
 	return append(withoutProxyEnv(env),
 		"HTTP_PROXY="+proxyURL,
 		"HTTPS_PROXY="+proxyURL,
@@ -56,7 +64,7 @@ func normalizedGitProxy(proxy GitProxySettings) GitProxySettings {
 	if port < 1 || port > 65535 {
 		port = defaultGitProxyPort
 	}
-	return GitProxySettings{Enabled: proxy.Enabled, Host: host, Port: port}
+	return GitProxySettings{Direct: proxy.Direct, Enabled: proxy.Enabled, Host: host, Port: port}
 }
 
 func normalizedGitTimeout(seconds int) time.Duration {

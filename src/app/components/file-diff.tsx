@@ -3,11 +3,13 @@ import { C } from '../theme';
 import type { FileChange } from '../domain/types';
 import { fileDiffKey, type DiffScrollPosition, type FileDiffLoader } from '../features/diff/file-diff-loader';
 import {
-  calculateDiffViewport,
+  buildDiffRowOffsets,
+  calculateVariableDiffViewport,
   DIFF_LINE_HEIGHT,
   DIFF_VIEWPORT_HEIGHT,
 } from '../features/diff/diff-viewport';
-import { getDiffLine, indexDiffLines, inlineDiffContent, measureDiffWidth } from '../features/diff/diff-lines';
+import { getDiffLine, indexDiffLines, inlineDiffContent } from '../features/diff/diff-lines';
+import { countWrappedLineRows } from '../features/diff/side-by-side';
 import { readErrorMessage } from '../application/repo-action-error';
 
 interface FileDiffPanelProps {
@@ -55,16 +57,54 @@ function useVirtualScrollTop(position: DiffScrollPosition | undefined, onPositio
 function DiffContent({ content: patch, position, onPositionChange }: { content: string; position: DiffScrollPosition | undefined; onPositionChange: (position: DiffScrollPosition) => void }) {
   const body = useRef<HTMLDivElement>(null);
   const initialPosition = useRef(position);
-  useLayoutEffect(() => {
-    if (!body.current) return;
-    body.current.scrollTop = initialPosition.current?.top ?? 0;
-    body.current.scrollLeft = initialPosition.current?.left ?? 0;
-  }, []);
+  const rows = useRef<HTMLDivElement>(null);
+  const probe = useRef<HTMLSpanElement>(null);
+  const [columns, setColumns] = useState(0);
   const content = useMemo(() => inlineDiffContent(patch), [patch]);
   const lineStarts = useMemo(() => indexDiffLines(content), [content]);
-  const width = useMemo(() => measureDiffWidth(content, lineStarts), [content, lineStarts]);
+  useLayoutEffect(() => {
+    const panel = body.current;
+    const sample = probe.current;
+    if (!panel || !sample) return;
+    const measure = () => {
+      const charWidth = sample.getBoundingClientRect().width;
+      if (charWidth > 0) setColumns(Math.max(1, Math.floor((panel.clientWidth - 24) / charWidth)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    observer.observe(sample);
+    return () => observer.disconnect();
+  }, [Boolean(content)]);
+
+  const estimates = useMemo(() => Array.from(lineStarts, (_, index) => columns
+    ? countWrappedLineRows(getDiffLine(content, lineStarts, index), columns) * DIFF_LINE_HEIGHT
+    : DIFF_LINE_HEIGHT), [content, lineStarts, columns]);
+  const [measured, setMeasured] = useState({ estimates, heights: estimates });
+  const heights = measured.estimates === estimates ? measured.heights : estimates;
+  const rowOffsets = useMemo(() => buildDiffRowOffsets(heights), [heights]);
   const { scrollTop, handleScroll } = useVirtualScrollTop(position, onPositionChange);
-  const viewport = calculateDiffViewport({ lineCount: lineStarts.length, scrollTop });
+  const viewport = calculateVariableDiffViewport({ rowOffsets, scrollTop });
+
+  useLayoutEffect(() => {
+    if (!body.current) return;
+    if (initialPosition.current) {
+      body.current.scrollTop = initialPosition.current.top;
+      if (columns) initialPosition.current = undefined;
+    }
+    if (!columns || !rows.current) return;
+    // 浏览器按单词断行，实际高度可能与字符列数估算不同。
+    let next: number[] | undefined;
+    Array.from(rows.current.children).forEach((row, index) => {
+      const height = row.clientHeight;
+      const line = viewport.start + index;
+      if (height && height !== heights[line]) {
+        next ??= heights.slice();
+        next[line] = height;
+      }
+    });
+    if (next) setMeasured({ estimates, heights: next });
+  }, [columns, estimates, heights, viewport.start, viewport.end]);
 
   if (!content) {
     return <div style={{ padding: 14, color: C.textWeak, fontSize: 11 }}>Git 将此文件标记为变更，但没有可显示的文本差异。可能涉及空文件、换行符规范化、文件模式、索引状态或子模块；文本 diff 为空不代表工作树干净。</div>;
@@ -82,10 +122,11 @@ function DiffContent({ content: patch, position, onPositionChange }: { content: 
       onScroll={handleScroll}
       style={{ maxHeight: DIFF_VIEWPORT_HEIGHT, overflow: 'auto', overscrollBehavior: 'contain' }}
     >
-      <div style={{ position: 'relative', height: viewport.totalHeight, minWidth: '100%', width: `${width}ch`, fontFamily: 'JetBrains Mono, monospace', fontSize: 11 }}>
-        <div style={{ position: 'absolute', top: viewport.offsetTop, left: 0, right: 0 }}>
+      <div style={{ position: 'relative', height: viewport.totalHeight, fontFamily: 'JetBrains Mono, monospace', fontSize: 11 }}>
+        <span ref={probe} aria-hidden style={{ position: 'absolute', width: '1ch' }} />
+        <div ref={rows} style={{ position: 'absolute', top: viewport.offsetTop, left: 0, right: 0 }}>
           {visibleLines.map((line, index) => (
-            <div key={viewport.start + index} style={{ ...diffLineStyle(line), height: DIFF_LINE_HEIGHT, lineHeight: `${DIFF_LINE_HEIGHT}px`, padding: '0 12px', whiteSpace: 'pre', boxSizing: 'border-box' }}>
+            <div key={viewport.start + index} style={{ ...diffLineStyle(line), lineHeight: `${DIFF_LINE_HEIGHT}px`, padding: '0 12px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', tabSize: 4, boxSizing: 'border-box' }}>
               {line || ' '}
             </div>
           ))}

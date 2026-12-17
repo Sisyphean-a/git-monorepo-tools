@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func setupRemoteCheckRepos(t *testing.T) (string, string) {
@@ -37,9 +36,6 @@ func breakRemoteCheckRepo(t *testing.T, path string) {
 	if _, err := runGitStrict(path, []string{"remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing.git")}); err != nil {
 		t.Fatal(err)
 	}
-	original := remoteFetchRetryDelays
-	remoteFetchRetryDelays = []time.Duration{0, 0, 0}
-	t.Cleanup(func() { remoteFetchRetryDelays = original })
 }
 
 func assertRemoteCheckJSON(t *testing.T, repo Repo, status string) {

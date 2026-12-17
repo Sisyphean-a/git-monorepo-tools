@@ -41,19 +41,3 @@ export function getDiffLine(content: string, starts: ArrayLike<number>, index: n
   }
   return content.slice(start, end);
 }
-
-export function measureDiffWidth(content: string, starts: ArrayLike<number>) {
-  let widest = 1;
-  for (let index = 0; index < starts.length; index += 1) {
-    widest = Math.max(widest, renderedColumns(getDiffLine(content, starts, index)));
-  }
-  return widest;
-}
-
-function renderedColumns(line: string) {
-  let columns = 0;
-  for (const character of line) {
-    columns += character === '\t' ? 4 - (columns % 4) : 1;
-  }
-  return columns;
-}
