@@ -297,16 +297,10 @@ export class TerminalWorkspace {
 
     const current = this.entries.get(event.sessionId);
     if (current) {
-      const wasActive = current.state === 'active';
-      this.entries.set(event.sessionId, {
-        repoId: current.repoId,
-        sessionId: event.sessionId,
-        state: 'active',
-        lastOutputAt: Date.now(),
-      });
-      if (wasActive) {
-        this.scheduleDecay();
-      } else {
+      // 连续输出只会推迟到期时间。已安排的检查会按最新时间复核并续约。
+      current.lastOutputAt = Date.now();
+      if (current.state !== 'active') {
+        current.state = 'active';
         this.publishSnapshot();
       }
     }

@@ -115,7 +115,8 @@ export function RepoTerminalSurface({
   }, []);
 
   const publishProtocolSnapshotChange = useCallback((changed: boolean) => {
-    if (changed) {
+    // 粘贴逻辑始终读取状态机，只有观测弹窗需要同步 React 快照。
+    if (changed && inputInspectorOpenRef.current) {
       setProtocolSnapshot(protocolStateMachineRef.current.getSnapshot());
     }
   }, []);
@@ -145,9 +146,11 @@ export function RepoTerminalSurface({
 
   const handleTerminalOutput = useCallback((chunk: string) => {
     observeProtocolOutput(chunk);
-    const protocolCommands = extractTerminalProtocolCommands(chunk);
-    if (protocolCommands) {
-      recordInputTrace('xterm 输出', 'Pi 终端协议输出', protocolCommands);
+    if (inputInspectorOpenRef.current) {
+      const protocolCommands = extractTerminalProtocolCommands(chunk);
+      if (protocolCommands) {
+        recordInputTrace('xterm 输出', 'Pi 终端协议输出', protocolCommands);
+      }
     }
     outputWriterRef.current?.enqueue(chunk);
   }, [observeProtocolOutput, recordInputTrace]);
@@ -298,6 +301,7 @@ export function RepoTerminalSurface({
 
   const openInputInspector = () => {
     inputInspectorOpenRef.current = true;
+    setProtocolSnapshot(protocolStateMachineRef.current.getSnapshot());
     setInputInspectorOpen(true);
     recordInputTrace('浏览器事件', '协议与输入观测已开始；接下来按键会由窗口捕获阶段记录');
   };

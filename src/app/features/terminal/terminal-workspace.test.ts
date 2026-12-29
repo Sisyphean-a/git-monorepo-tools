@@ -69,6 +69,29 @@ function createRuntime(): FakeRuntime {
   };
 }
 
+test('连续输出按各会话最后一次输出时间结束活跃提示', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const runtime = createRuntime();
+  const workspace = new TerminalWorkspace(runtime);
+  t.after(() => workspace.dispose());
+  const a = await workspace.ensureSession({ repoId: 'repo-a', repoPath: 'E:/repo-a' });
+  const b = await workspace.ensureSession({ repoId: 'repo-b', repoPath: 'E:/repo-b' });
+  const output = (sessionId: string) => runtime.emit('repo-terminal-output', { sessionId, chunk: 'data' });
+
+  output(a.sessionId);
+  output(b.sessionId);
+  t.mock.timers.tick(1000);
+  output(a.sessionId);
+  t.mock.timers.tick(400);
+  assert.deepEqual(workspace.getSnapshot(), { 'repo-a': 'active', 'repo-b': 'running' });
+  t.mock.timers.tick(500);
+  output(a.sessionId);
+  t.mock.timers.tick(500);
+  assert.equal(workspace.getSnapshot()['repo-a'], 'active');
+  t.mock.timers.tick(900);
+  assert.equal(workspace.getSnapshot()['repo-a'], 'running');
+});
+
 test('keeps default and independent sessions in one lifecycle', async () => {
   const runtime = createRuntime();
   const workspace = new TerminalWorkspace(runtime);

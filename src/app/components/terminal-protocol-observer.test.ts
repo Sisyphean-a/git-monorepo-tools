@@ -83,6 +83,16 @@ test('recognizes a Pi title split beyond the former protocol-tail limit', () => 
   assert.equal(machine.usesPiLineFeedPaste(), true);
 });
 
+test('标题结束符和下一条协议的 ESC 分块时仍能识别 Pi 粘贴模式', () => {
+  const machine = new TerminalProtocolStateMachine();
+  machine.observeOutput('prompt\x1b[?25l\x1b]0;π - repo\x1b');
+  machine.observeOutput('\\');
+  machine.observeOutput('text\x1b');
+  machine.observeOutput('[?2004h\x1b[>1u');
+  machine.observeXtermParsed({ bracketedPasteMode: true, mouseTrackingMode: 'none' });
+  assert.equal(machine.usesPiLineFeedPaste(), true);
+});
+
 test('does not reapply a completed keyboard request retained in a full protocol tail', () => {
   const machine = new TerminalProtocolStateMachine();
   const request = '\x1b[>1u';

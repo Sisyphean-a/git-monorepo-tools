@@ -25,7 +25,7 @@ const KEYBOARD_PROTOCOL_RESPONSE = /\x1b\[\?([0-9;]*)u/g;
 const DEC_PRIVATE_MODE_COMMAND = /\x1b\[\?([0-9;]+)([hl])/g;
 const TERMINAL_TITLE_COMMAND = /\x1b]0;([^\x07\x1b]*)(?:\x07|\x1b\\)/g;
 const OBSERVED_DEC_PRIVATE_MODES = new Set(['9', '1000', '1002', '1003', '1004', '1006', '1049', '2004']);
-// Retain enough of a split OSC 0 title to cover Windows extended paths.
+// 为跨块的 OSC 0 标题保留足以容纳 Windows 长路径的空间。
 const PROTOCOL_TAIL_LENGTH = 4096;
 
 const EMPTY_PROTOCOL_SNAPSHOT: TerminalProtocolSnapshot = Object.freeze({
@@ -120,7 +120,7 @@ export class TerminalProtocolStateMachine {
       piTitle = false;
     }
 
-    this.outputTail = output.slice(-PROTOCOL_TAIL_LENGTH);
+    this.outputTail = protocolTail(output);
     return this.replace({
       ...this.state,
       delivery: 'pending-xterm',
@@ -191,6 +191,14 @@ export function extractTerminalProtocolCommands(chunk: string) {
     .filter(match => (match[1] ?? '').split(';').some(command => OBSERVED_DEC_PRIVATE_MODES.has(command)))
     .map(match => match[0])
     .join(' ');
+}
+
+function protocolTail(output: string) {
+  const tail = output.slice(-PROTOCOL_TAIL_LENGTH);
+  // 跨块序列只能从最后一个 ESC 开始；末尾的 ESC 也可能是标题结束符 ESC \\ 的前半段。
+  const start = tail.lastIndexOf('\x1b', tail.length - 2);
+  if (start >= 0) return tail.slice(start);
+  return tail.endsWith('\x1b') ? '\x1b' : '';
 }
 
 function isNewProtocolMatch(match: RegExpMatchArray, tailLength: number) {

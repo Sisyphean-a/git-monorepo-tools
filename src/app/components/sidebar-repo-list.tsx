@@ -1,5 +1,5 @@
 import { CheckCircle2, ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { RepoTerminalState } from '../features/terminal/terminal-workspace';
 import { C } from '../theme';
 import { shouldShowCleanIndicator } from '../domain/repo-status';
@@ -142,7 +142,7 @@ function WorktreeEntry({
         repo={repo}
         selected={repo.id === render.selectedRepoId}
         terminalState={render.terminalStates[repo.id]}
-        onClick={() => render.onSelectRepo(repo.id)}
+        onSelectRepo={render.onSelectRepo}
       />
     );
   }
@@ -209,7 +209,7 @@ function WorktreeGroupItem({
               repo={repo}
               selected={repo.id === render.selectedRepoId}
               terminalState={render.terminalStates[repo.id]}
-              onClick={() => render.onSelectRepo(repo.id)}
+              onSelectRepo={render.onSelectRepo}
               showWorktreeInfo
               isMain={Boolean(repo.isMainWorktree)}
             />
@@ -220,18 +220,18 @@ function WorktreeGroupItem({
   );
 }
 
-function RepoItem({
+const RepoItem = memo(function RepoItem({
   repo,
   selected,
   terminalState,
-  onClick,
+  onSelectRepo,
   showWorktreeInfo = false,
   isMain = false,
 }: {
   repo: Repo;
   selected: boolean;
   terminalState?: RepoTerminalState;
-  onClick: () => void;
+  onSelectRepo: (id: string) => void;
   showWorktreeInfo?: boolean;
   isMain?: boolean;
 }) {
@@ -240,7 +240,7 @@ function RepoItem({
     <button
       className="sidebar-repo-item"
       data-selected={selected}
-      onClick={onClick}
+      onClick={() => onSelectRepo(repo.id)}
       title={repo.path}
       style={repoItemStyle(selected)}
     >
@@ -255,7 +255,7 @@ function RepoItem({
       </span>
     </button>
   );
-}
+});
 
 function WorktreeGroupStatus({ repos }: { repos: Repo[] }) {
   const status = aggregateWorktreeGroupStatus(repos);

@@ -124,18 +124,16 @@ function mergeRepoDetail(current: RepoDetail | undefined, incoming: RepoDetail, 
 }
 
 function reconcileFiles(current: FileChange[], incoming: FileChange[]) {
-  const currentById = new Map(current.map(file => [file.id, file]));
-  let changed = current.length !== incoming.length;
-  const next = incoming.map((file, index) => {
+  // 周期刷新通常只有扫描时间变化，文件顺序和摘要没变时无需建立索引。
+  if (current.length === incoming.length && incoming.every((file, index) => sameFileChange(current[index]!, file))) {
+    return current;
+  }
+  const currentById = new Map<string, FileChange>();
+  for (const file of current) currentById.set(file.id, file);
+  return incoming.map(file => {
     const previous = currentById.get(file.id);
-    if (previous && sameFileChange(previous, file)) {
-      if (current[index] !== previous) changed = true;
-      return previous;
-    }
-    changed = true;
-    return file;
+    return previous && sameFileChange(previous, file) ? previous : file;
   });
-  return changed ? next : current;
 }
 
 function sameFileChange(left: FileChange, right: FileChange) {
