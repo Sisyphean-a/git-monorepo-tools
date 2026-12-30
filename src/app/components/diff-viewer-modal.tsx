@@ -34,7 +34,7 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
   const [commitDetail, setCommitDetail] = useState<CommitDetail | null>(null);
   const [workingMode, setWorkingMode] = useState<WorkingDiffMode>('unstaged');
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
-  const [reviewedIds, setReviewedIds] = useState<Set<string>>(() => new Set());
+  const [reviewedVersions, setReviewedVersions] = useState<Map<string, string>>(() => new Map());
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -46,7 +46,12 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
   const retainedLoader = useRef<{ key: string; settings: AppSettings; backend: typeof backend; loader: FileDiffLoader }>();
 
   useEffect(() => {
-    if (!open || !request) return;
+    if (!request) {
+      loadedSourceKey.current = '';
+      setWorkingFiles(current => current.length ? [] : current);
+      setCommitDetail(null);
+      return;
+    }
 
     let active = true;
     const previousSourceKey = loadedSourceKey.current;
@@ -62,7 +67,7 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
       const restored = restoreDiffReadingPosition(positions.current.get(`${requestKey}:${mode}`), currentRequest.kind === 'working' ? filterWorkingDiffFiles(nextFiles, mode) : nextFiles);
       setWorkingMode(mode);
       setSelectedFileId(restored.selectedFileId);
-      setReviewedIds(restored.reviewedIds);
+      setReviewedVersions(restored.reviewedVersions);
       setSearch(restored.search);
       listScrollTop.current = restored.listScrollTop;
     };
@@ -156,37 +161,39 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
 
   useEffect(() => {
     if (!open || loading || loadError || loadedSourceKey.current !== requestKey) return;
-    positions.current.set(`${requestKey}:${workingMode}`, { selectedFileId, search, reviewedIds, versions: new Map(files.map(file => [file.id, fileDiffKey(file)])), listScrollTop: listScrollTop.current });
+    positions.current.set(`${requestKey}:${workingMode}`, { selectedFileId, search, reviewedVersions, listScrollTop: listScrollTop.current });
     workingModes.current.set(requestKey, workingMode);
-  }, [open, loading, loadError, requestKey, workingMode, selectedFileId, search, reviewedIds, files]);
+  }, [open, loading, loadError, requestKey, workingMode, selectedFileId, search, reviewedVersions]);
 
+  const sourceReady = !loading && !loadError && loadedSourceKey.current === requestKey;
   const selectedFile = useMemo(() => {
-    if (loading || loadError) return null;
+    if (!sourceReady) return null;
     return files.find(file => file.id === selectedFileId) ?? files[0] ?? null;
-  }, [files, loadError, loading, selectedFileId]);
+  }, [files, sourceReady, selectedFileId]);
   const commitParentHash = commitDetail?.parentHashes[0];
   const diffLoader = useMemo<FileDiffLoader | null>(() => {
-    if (!request || !repoAvailable) return null;
-    const currentRequest = request;
+    if (!sourceReady || !request || !repoAvailable) return null;
+    const { kind, repoId } = request;
+    const commitHash = request.kind === 'commit' ? request.commitHash : undefined;
     const key = `${requestKey}:${workingMode}:${repoPath}:${repoCategory}:${commitParentHash ?? ''}`;
     const retained = retainedLoader.current;
     if (retained?.key === key && retained.settings === settings && retained.backend === backend) return retained.loader;
     retained?.loader.dispose?.();
     const loader = createFileDiffLoader(file => backend.fetchFileDiff({
-      repoId: currentRequest.repoId,
+      repoId,
       filePath: file.path,
       previousPath: file.previousPath,
       status: file.status,
-      staged: currentRequest.kind === 'working' && workingMode === 'staged',
-      untracked: currentRequest.kind === 'working' && Boolean(file.untracked),
-      commitHash: currentRequest.kind === 'commit' ? currentRequest.commitHash : undefined,
-      parentHash: currentRequest.kind === 'commit' ? commitParentHash : undefined,
+      staged: kind === 'working' && workingMode === 'staged',
+      untracked: kind === 'working' && Boolean(file.untracked),
+      commitHash,
+      parentHash: kind === 'commit' ? commitParentHash : undefined,
       settings,
       target: { path: repoPath, category: repoCategory },
-    }), { immutable: currentRequest.kind === 'commit' });
+    }), { immutable: kind === 'commit' });
     retainedLoader.current = { key, settings, backend, loader };
     return loader;
-  }, [backend, commitParentHash, repoAvailable, repoCategory, repoPath, requestKey, settings, workingMode]);
+  }, [backend, commitParentHash, repoAvailable, repoCategory, repoPath, requestKey, settings, sourceReady, workingMode]);
   useEffect(() => () => retainedLoader.current?.loader.dispose?.(), []);
 
   const workingCounts = useMemo(() => {
@@ -200,18 +207,17 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
   }, [workingFiles]);
   const stagedCount = workingCounts.staged;
   const unstagedCount = workingCounts.unstaged;
-  const reviewedCount = useMemo(
-    () => files.reduce((count, file) => count + (reviewedIds.has(file.id) ? 1 : 0), 0),
-    [files, reviewedIds],
-  );
+  const reviewedCount = sourceReady ? reviewedVersions.size : 0;
   const toggleReviewed = useCallback((fileId: string) => {
-    setReviewedIds(current => {
-      const next = new Set(current);
+    const file = files.find(item => item.id === fileId);
+    if (!file) return;
+    setReviewedVersions(current => {
+      const next = new Map(current);
       if (next.has(fileId)) next.delete(fileId);
-      else next.add(fileId);
+      else next.set(fileId, fileDiffKey(file));
       return next;
     });
-  }, []);
+  }, [files]);
 
   if (!open || !request) return null;
 
@@ -225,7 +231,7 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
     const restored = restoreDiffReadingPosition(positions.current.get(`${requestKey}:${nextMode}`), filterWorkingDiffFiles(workingFiles, nextMode));
     setWorkingMode(nextMode);
     setSelectedFileId(restored.selectedFileId);
-    setReviewedIds(restored.reviewedIds);
+    setReviewedVersions(restored.reviewedVersions);
     setSearch(restored.search);
     listScrollTop.current = restored.listScrollTop;
   };
@@ -300,7 +306,7 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
                   loading={loading}
                   emptyMessage={files.length === 0 ? '当前来源没有可显示的变更' : '没有匹配的文件'}
                   selectedFileId={selectedFile?.id ?? null}
-                  reviewedIds={reviewedIds}
+                  reviewedIds={reviewedVersions}
                   onSelect={setSelectedFileId}
                   onToggleReviewed={toggleReviewed}
                 />
@@ -316,8 +322,8 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
                   <span title={selectedFile.previousPath ? `${selectedFile.previousPath} → ${selectedFile.path}` : selectedFile.path} style={{ flex: 1, minWidth: 0, color: C.textPrimary, fontSize: 12, fontFamily: 'JetBrains Mono, monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selectedFile.previousPath ? `${selectedFile.previousPath} → ${selectedFile.path}` : selectedFile.path}</span>
                   <span style={{ color: C.added, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}>+{selectedFile.additions}</span>
                   <span style={{ color: C.deleted, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}>-{selectedFile.deletions}</span>
-                  <button onClick={() => toggleReviewed(selectedFile.id)} style={reviewButtonStyle(reviewedIds.has(selectedFile.id))}>
-                    <Check size={11} /> {reviewedIds.has(selectedFile.id) ? '已查看' : '标记已查看'}
+                  <button onClick={() => toggleReviewed(selectedFile.id)} style={reviewButtonStyle(reviewedVersions.has(selectedFile.id))}>
+                    <Check size={11} /> {reviewedVersions.has(selectedFile.id) ? '已查看' : '标记已查看'}
                   </button>
                 </>
               ) : (
@@ -329,7 +335,7 @@ export function DiffViewerModal({ request, repo, settings, onClose }: DiffViewer
                 <SideBySideDiff key={`${requestKey}:${workingMode}:${selectedFile.id}`} file={selectedFile} loader={diffLoader}
                   position={scrollPositions.current.get(`${requestKey}:${workingMode}:${selectedFile.id}`)}
                   onPositionChange={position => { scrollPositions.current.set(`${requestKey}:${workingMode}:${selectedFile.id}`, position); }}
-                  onContentChanged={() => setReviewedIds(current => { const next = new Set(current); next.delete(selectedFile.id); return next; })}
+                  onContentChanged={() => setReviewedVersions(current => { const next = new Map(current); next.delete(selectedFile.id); return next; })}
                 />
               ) : (
                 <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.textWeak, fontSize: 11 }}>
@@ -374,7 +380,7 @@ export function DiffFileList({ files, loading, emptyMessage, selectedFileId, rev
   loading: boolean;
   emptyMessage: string;
   selectedFileId: string | null;
-  reviewedIds: Set<string>;
+  reviewedIds: Pick<ReadonlySet<string>, 'has'>;
   initialScrollTop?: number;
   onScrollTopChange?: (top: number) => void;
   onSelect: (fileId: string) => void;

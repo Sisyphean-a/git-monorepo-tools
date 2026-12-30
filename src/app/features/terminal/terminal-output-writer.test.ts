@@ -25,6 +25,31 @@ function createManualScheduler(): TerminalOutputScheduler & { flushAll: () => vo
   };
 }
 
+test('动画帧暂停时仍按写入完成顺序交付输出，重置不串入旧队列', async t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
+  } });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'window', previous);
+    else Reflect.deleteProperty(globalThis, 'window');
+  });
+  const writes: string[] = [];
+  let finish: (() => void) | undefined;
+  const writer = new TerminalOutputWriter({ write(data, callback) { writes.push(data); finish = callback; } });
+  writer.enqueue('first');
+  await new Promise(resolve => setImmediate(resolve));
+  writer.enqueue('old');
+  writer.reset();
+  writer.enqueue('new');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, ['first']);
+  finish!();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, ['first', 'new']);
+  writer.dispose();
+});
+
 test('terminal output writer preserves output while batching writes', () => {
   const writes: string[] = [];
   const scheduler = createManualScheduler();

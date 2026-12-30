@@ -27,7 +27,7 @@ export class TerminalOutputWriter {
     options: TerminalOutputWriterOptions = {},
   ) {
     this.maxWriteChars = Math.max(1024, options.maxWriteChars ?? DEFAULT_MAX_WRITE_CHARS);
-    this.scheduler = options.scheduler ?? createTerminalFrameScheduler();
+    this.scheduler = options.scheduler ?? createOutputScheduler();
   }
 
   enqueue(chunk: string) {
@@ -57,11 +57,11 @@ export class TerminalOutputWriter {
     }
     this.scheduled = this.scheduler.schedule(() => {
       this.scheduled = null;
-      this.flushFrame();
+      this.flushBatch();
     });
   }
 
-  private flushFrame() {
+  private flushBatch() {
     if (this.writing || this.queue.length === 0) {
       return;
     }
@@ -88,7 +88,7 @@ export class TerminalOutputWriter {
       if (chunk.length <= available) {
         parts.push(chunk);
         size += chunk.length;
-        this.queueOffset += 1;
+        this.queue[this.queueOffset++] = '';
         continue;
       }
       parts.push(chunk.slice(0, available));
@@ -109,20 +109,19 @@ export class TerminalOutputWriter {
   }
 }
 
-export function createTerminalFrameScheduler(): TerminalOutputScheduler {
+function createOutputScheduler(): TerminalOutputScheduler {
+  // WebView 隐藏时可能暂停动画帧。合并同一轮输出后由 xterm 的写入回调控制消费速度。
+  let generation = 0;
   return {
     schedule(callback) {
-      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-        return window.requestAnimationFrame(() => callback());
-      }
-      return setTimeout(callback, 16) as unknown as number;
+      const handle = ++generation;
+      queueMicrotask(() => {
+        if (handle === generation) callback();
+      });
+      return handle;
     },
     cancel(handle) {
-      if (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
-        window.cancelAnimationFrame(handle);
-        return;
-      }
-      clearTimeout(handle);
+      if (handle === generation) generation++;
     },
   };
 }

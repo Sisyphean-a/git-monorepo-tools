@@ -4,18 +4,23 @@ import { fileDiffKey } from './file-diff-loader.js';
 export interface DiffReadingPosition {
   selectedFileId: string | null;
   search: string;
-  reviewedIds: Set<string>;
-  versions: Map<string, string>;
+  reviewedVersions: Map<string, string>;
   listScrollTop: number;
 }
 
 export function restoreDiffReadingPosition(position: DiffReadingPosition | undefined, files: FileChange[]): DiffReadingPosition {
-  const versions = new Map(files.map(file => [file.id, fileDiffKey(file)]));
+  // 只保留实际标记过的文件，避免每次查看提交都常驻整份文件清单。
+  const reviewedVersions = new Map<string, string>();
+  if (position?.reviewedVersions.size) {
+    for (const file of files) {
+      const version = position.reviewedVersions.get(file.id);
+      if (version !== undefined && version === fileDiffKey(file)) reviewedVersions.set(file.id, version);
+    }
+  }
   return {
     selectedFileId: files.some(file => file.id === position?.selectedFileId) ? position!.selectedFileId : files[0]?.id ?? null,
     search: position?.search ?? '',
-    reviewedIds: new Set([...position?.reviewedIds ?? []].filter(id => versions.has(id) && versions.get(id) === position?.versions.get(id))),
-    versions,
+    reviewedVersions,
     listScrollTop: position?.listScrollTop ?? 0,
   };
 }

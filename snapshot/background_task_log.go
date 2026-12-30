@@ -36,7 +36,7 @@ func (w *taskOutputWriter) flush() {
 	}
 }
 
-// Rule: 固定容量环形缓冲只保留尾部；游标按原始字节计数，不随日志淘汰回退。
+// Rule: 日志按需扩容，达到上限后环形覆盖；游标按原始字节计数，不随淘汰回退。
 type taskLog struct {
 	data []byte
 	end  int64
@@ -53,8 +53,12 @@ func (l *taskLog) write(text string) {
 	if text == "" {
 		return
 	}
-	if l.data == nil {
-		l.data = make([]byte, BackgroundTaskLogBytes)
+	if len(l.data) < BackgroundTaskLogBytes && int(l.end)+len(text) > len(l.data) {
+		// 未到上限前不会发生回绕，已有日志从下标零开始连续存放。
+		size := min(BackgroundTaskLogBytes, max(2*len(l.data), int(l.end)+len(text)))
+		data := make([]byte, size)
+		copy(data, l.data)
+		l.data = data
 	}
 	start := 0
 	if len(text) > len(l.data) {
@@ -77,10 +81,17 @@ func (l *taskLog) read(cursor int64) BackgroundTaskLog {
 	if start == l.end {
 		return result
 	}
-	data := make([]byte, l.end-start)
 	position := int(start % int64(len(l.data)))
-	copied := copy(data, l.data[position:])
-	copy(data[copied:], l.data[:len(data)-copied])
+	size := int(l.end - start)
+	data := l.data[position:]
+	if size <= len(data) {
+		data = data[:size]
+	} else {
+		joined := make([]byte, size)
+		copy(joined, data)
+		copy(joined[len(data):], l.data[:size-len(data)])
+		data = joined
+	}
 	// Rule: 淘汰可能切断首个 UTF-8 字符；尾部尚未写完的字符留到下一次读取。
 	for len(data) > 0 && !utf8.RuneStart(data[0]) {
 		data = data[1:]
